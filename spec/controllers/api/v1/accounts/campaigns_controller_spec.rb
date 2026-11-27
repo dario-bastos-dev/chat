@@ -274,4 +274,34 @@ RSpec.describe 'Campaigns API', type: :request do
       end
     end
   end
+
+  describe 'POST /api/v1/accounts/{account.id}/campaigns/audience_estimate' do
+    let(:agent) { create(:user, account: account, role: :agent) }
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:vip) { create(:label, account: account) }
+
+    before do
+      create(:contact, account: account).update_labels([vip.title])
+    end
+
+    def estimate(user, params)
+      post "/api/v1/accounts/#{account.id}/campaigns/audience_estimate",
+           headers: user.create_new_auth_token,
+           params: params,
+           as: :json
+    end
+
+    it 'returns unauthorized for agents' do
+      estimate(agent, label_ids: [vip.id])
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'counts the labelled contacts for administrators' do
+      estimate(administrator, target_type: 'contacts', label_ids: [vip.id])
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['count']).to eq(1)
+    end
+  end
 end
