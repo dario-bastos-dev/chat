@@ -244,4 +244,29 @@ RSpec.describe Message do
       expect([template, reply].map { |message| message.content_attributes.key?('translation_pending') }).to eq([false, false])
     end
   end
+
+  describe 'campaign recipient sync' do
+    def campaign_message_for(channel)
+      campaign = create(:campaign, account: channel.account, inbox: channel.inbox)
+      campaign_conversation = create(:conversation, account: channel.account, inbox: channel.inbox)
+      create(:message, account: channel.account, inbox: channel.inbox, conversation: campaign_conversation, message_type: :outgoing,
+                       source_id: 'campaign_pending_1', additional_attributes: { campaign_id: campaign.id })
+    end
+
+    it 'syncs the recipient when the provider accepts a WhatsApp Lite campaign message' do
+      channel = create(:channel_whatsapp, provider: 'evolution_go',
+                                          provider_config: { 'instance_token' => 'token', 'instance_id' => 'id' },
+                                          validate_provider_config: false, sync_templates: false, provider_instance_callbacks: false)
+      message = campaign_message_for(channel)
+
+      expect { message.update!(source_id: 'EVOGO-1') }.to have_enqueued_job(Campaigns::SyncRecipientJob).with(message)
+    end
+
+    it 'skips the sync for campaigns that keep no recipients, such as WhatsApp Cloud ones' do
+      channel = create(:channel_whatsapp, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+      message = campaign_message_for(channel)
+
+      expect { message.update!(source_id: 'wamid.1', status: :delivered) }.not_to have_enqueued_job(Campaigns::SyncRecipientJob)
+    end
+  end
 end

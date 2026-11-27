@@ -35,7 +35,11 @@ module Enterprise::Message
   # The campaign sender changes the message once the provider answers (its id, or a failure), and delivery
   # receipts change it again; each of those is a step the campaign analytics count.
   def campaign_delivery_progressed?
-    outgoing? && additional_attributes.to_h['campaign_id'].present? && (saved_change_to_source_id? || saved_change_to_status?)
+    return false unless outgoing? && additional_attributes.to_h['campaign_id'].present?
+    return false unless saved_change_to_source_id? || saved_change_to_status?
+
+    # Only WhatsApp Lite campaigns keep recipients, so messages of other campaigns enqueue nothing.
+    Enterprise::Campaign::WHATSAPP_LITE_PROVIDERS.include?(inbox.channel.try(:provider))
   end
 
   def sync_campaign_recipient
