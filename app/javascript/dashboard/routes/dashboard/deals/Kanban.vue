@@ -20,6 +20,7 @@ import {
 } from 'dashboard/helper/crmCurrency';
 import { emitter } from 'shared/helpers/mitt';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
+import { FILE_ATTRIBUTE_TYPE } from 'dashboard/routes/dashboard/settings/attributes/constants';
 
 const emptyFilters = () => ({
   stageId: null,
@@ -116,12 +117,16 @@ export default {
     // carregados fazia o seletor sumir justamente quando o filtro nao retornava
     // nada, deixando o filtro aplicado sem como ajusta-lo.
     availableCustomFields() {
-      return (this.dealAttributes || []).map(attribute => ({
-        key: attribute.attributeKey,
-        name: attribute.attributeDisplayName,
-        type: attribute.attributeDisplayType,
-        values: attribute.attributeValues || [],
-      }));
+      return (this.dealAttributes || [])
+        .filter(
+          attribute => attribute.attributeDisplayType !== FILE_ATTRIBUTE_TYPE
+        )
+        .map(attribute => ({
+          key: attribute.attributeKey,
+          name: attribute.attributeDisplayName,
+          type: attribute.attributeDisplayType,
+          values: attribute.attributeValues || [],
+        }));
     },
     // Os selecionados que ainda estao carregados. A selecao sobrevive a um
     // refetch, entao um id pode nao ter mais card correspondente.

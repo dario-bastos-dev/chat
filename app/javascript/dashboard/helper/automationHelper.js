@@ -10,6 +10,7 @@ import {
   OPERATOR_TYPES_4,
 } from 'dashboard/routes/dashboard/settings/automation/operators';
 import { CAPTAIN_CONDITION } from 'dashboard/routes/dashboard/settings/automation/constants';
+import { FILE_ATTRIBUTE_TYPE } from 'dashboard/routes/dashboard/settings/attributes/constants';
 import actionQueryGenerator from './actionQueryGenerator';
 import filterQueryGenerator from './filterQueryGenerator';
 
@@ -74,16 +75,18 @@ export const getOperatorTypes = key => {
 };
 
 export const generateCustomAttributeTypes = (customAttributes, type) => {
-  return customAttributes.map(attr => {
-    return {
-      key: attr.attribute_key,
-      name: attr.attribute_display_name,
-      inputType: getCustomAttributeInputType(attr.attribute_display_type),
-      attributeDisplayType: attr.attribute_display_type,
-      filterOperators: getOperatorTypes(attr.attribute_display_type),
-      customAttributeType: type,
-    };
-  });
+  return customAttributes
+    .filter(attr => attr.attribute_display_type !== FILE_ATTRIBUTE_TYPE)
+    .map(attr => {
+      return {
+        key: attr.attribute_key,
+        name: attr.attribute_display_name,
+        inputType: getCustomAttributeInputType(attr.attribute_display_type),
+        attributeDisplayType: attr.attribute_display_type,
+        filterOperators: getOperatorTypes(attr.attribute_display_type),
+        customAttributeType: type,
+      };
+    });
 };
 
 // Leading icon per action key, shared by the automation and macro action pickers.
@@ -179,8 +182,18 @@ export const getActionOptions = ({
       }))
     ),
     sync_deal_assignee: [
-      { id: 'conversation_to_deal', name: t ? t('AUTOMATION.ACTION.SYNC_ASSIGNEE_CONV_TO_DEAL') : 'Sync Conversation assignee to Deal' },
-      { id: 'deal_to_conversation', name: t ? t('AUTOMATION.ACTION.SYNC_ASSIGNEE_DEAL_TO_CONV') : 'Sync Deal assignee to Conversation' },
+      {
+        id: 'conversation_to_deal',
+        name: t
+          ? t('AUTOMATION.ACTION.SYNC_ASSIGNEE_CONV_TO_DEAL')
+          : 'Sync Conversation assignee to Deal',
+      },
+      {
+        id: 'deal_to_conversation',
+        name: t
+          ? t('AUTOMATION.ACTION.SYNC_ASSIGNEE_DEAL_TO_CONV')
+          : 'Sync Deal assignee to Conversation',
+      },
     ],
     // Sem a opcao "Nenhum": a acao troca o responsavel do negocio, nao o remove.
     assign_deal_agent: [
@@ -348,7 +361,7 @@ export const generateCustomAttributes = (
   conversationlabel,
   contactlabel,
   dealAttributes = [],
-  deallabel
+  deallabel = ''
 ) => {
   const customAttributes = [];
   if (conversationAttributes.length) {

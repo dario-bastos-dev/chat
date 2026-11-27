@@ -65,6 +65,7 @@ class Conversation < ApplicationRecord
   include SortHandler
   include PushDataHelper
   include ConversationMuteHelpers
+  include CustomAttributeFiles
 
   # How long a tapped CSAT flow button keeps silencing repeats of the same answer after the flow has
   # been answered. WhatsApp keeps the buttons tappable, so a second tap is a repeat, not a new message.

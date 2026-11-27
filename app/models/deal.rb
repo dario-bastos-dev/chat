@@ -36,6 +36,7 @@
 class Deal < ApplicationRecord
   include Labelable
   include DealEvents
+  include CustomAttributeFiles
 
   STATUSES = %w[open won lost].freeze
 

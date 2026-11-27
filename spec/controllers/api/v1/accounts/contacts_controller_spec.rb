@@ -650,6 +650,26 @@ RSpec.describe 'Contacts API', type: :request do
         expect(contact.additional_attributes).to eq({ 'attr1' => 'attr1', 'attr2' => 'new attr2', 'attr3' => 'attr3' })
       end
 
+      it 'stores a file attribute value as an object' do
+        file_value = {
+          'file_url' => 'https://example.com/rails/active_storage/blobs/redirect/abc/rg.pdf',
+          'file_name' => 'rg.pdf',
+          'file_type' => 'application/pdf',
+          'file_size' => 1024,
+          'blob_id' => 'abc'
+        }
+
+        patch "/api/v1/accounts/#{account.id}/contacts/#{contact.id}",
+              headers: admin.create_new_auth_token,
+              params: { custom_attributes: { identity_document: file_value } },
+              as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(contact.reload.custom_attributes).to eq(
+          { 'test' => 'test', 'test1' => 'test1', 'identity_document' => file_value }
+        )
+      end
+
       it 'prevents the update of contact of another account' do
         other_account = create(:account)
         other_contact = create(:contact, account: other_account)
@@ -780,6 +800,31 @@ RSpec.describe 'Contacts API', type: :request do
   end
 
   describe 'POST /api/v1/accounts/{account.id}/contacts/:id/destroy_custom_attributes' do
+    context 'when the removed attribute holds a file uploaded for it' do
+      let(:admin) { create(:user, account: account, role: :administrator) }
+      let(:blob) do
+        ActiveStorage::Blob.create_and_upload!(
+          io: StringIO.new('document'), filename: 'rg.pdf', content_type: 'application/pdf',
+          metadata: { CustomAttributeFiles::BLOB_ACCOUNT_KEY => account.id }
+        )
+      end
+      let!(:contact) do
+        create(:contact, account: account,
+                         custom_attributes: { identity_document: { file_url: 'https://example.com/rg.pdf', blob_id: blob.signed_id } })
+      end
+
+      it 'deletes the file' do
+        expect do
+          post "/api/v1/accounts/#{account.id}/contacts/#{contact.id}/destroy_custom_attributes",
+               headers: admin.create_new_auth_token,
+               params: { custom_attributes: ['identity_document'] },
+               as: :json
+        end.to have_enqueued_job(ActiveStorage::PurgeJob).with(blob)
+
+        expect(contact.reload.custom_attributes).to eq({})
+      end
+    end
+
     let(:custom_attributes) { { test: 'test', test1: 'test1' } }
     let!(:contact) { create(:contact, account: account, custom_attributes: custom_attributes) }
     let(:valid_params) { { custom_attributes: ['test'] } }

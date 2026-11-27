@@ -253,6 +253,13 @@
         }
       }
     },
+    "FILE": {
+      "UPLOAD": "Enviar arquivo",
+      "REPLACE": "Substituir arquivo",
+      "UNNAMED": "Arquivo anexado",
+      "UPLOAD_ERROR": "Não foi possível enviar o arquivo. Tente novamente mais tarde",
+      "SIZE_LIMIT": "O arquivo excede o limite de {size} MB"
+    },
     "VALIDATIONS": {
       "REQUIRED": "Um valor válido é obrigatório",
       "INVALID_URL": "URL inválida",

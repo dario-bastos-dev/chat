@@ -1,3 +1,5 @@
+import { FILE_ATTRIBUTE_TYPE } from 'dashboard/routes/dashboard/settings/attributes/constants';
+
 /**
  * Number of options a filter dropdown can hold before it renders a search field.
  * Shared so the attribute and value dropdowns never disagree on when to show one.
@@ -94,7 +96,11 @@ export const buildAttributesFilterTypes = (
   );
 
   return attributes
-    .filter(attr => !standardAttributes.includes(attr.attributeKey))
+    .filter(
+      attr =>
+        !standardAttributes.includes(attr.attributeKey) &&
+        attr.attributeDisplayType !== FILE_ATTRIBUTE_TYPE
+    )
     .map(attr => ({
       attributeKey: attr.attributeKey,
       value: attr.attributeKey,

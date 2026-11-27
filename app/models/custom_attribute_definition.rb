@@ -49,7 +49,8 @@ class CustomAttributeDefinition < ApplicationRecord
   # deal_attribute keeps 2 because the CRM stored deal attributes with it before upstream added
   # company_attribute; companies take the next free value instead.
   enum :attribute_model, { conversation_attribute: 0, contact_attribute: 1, deal_attribute: 2, company_attribute: 3 }
-  enum :attribute_display_type, { text: 0, number: 1, currency: 2, percent: 3, link: 4, date: 5, list: 6, checkbox: 7 }
+  # A file attribute stores the uploaded file's metadata (file_url, file_name, file_type, file_size, blob_id) as its value.
+  enum :attribute_display_type, { text: 0, number: 1, currency: 2, percent: 3, link: 4, date: 5, list: 6, checkbox: 7, file: 8 }
 
   belongs_to :account
   after_update :update_widget_pre_chat_custom_fields, if: :pre_chat_form_attribute?

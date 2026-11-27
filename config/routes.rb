@@ -607,6 +607,7 @@ Rails.application.routes.draw do
           end
 
           resources :upload, only: [:create]
+          resources :custom_attribute_files, only: [:create]
         end
       end
       # end of account scoped api routes

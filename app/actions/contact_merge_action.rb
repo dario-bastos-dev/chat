@@ -60,9 +60,17 @@ class ContactMergeAction
     merged_attributes = mergee_contact_attributes.deep_merge(base_contact_attributes)
     merged_attributes['contact_type'] = higher_contact_type
 
-    @mergee_contact.reload.destroy!
+    remove_mergee_contact
     Rails.configuration.dispatcher.dispatch(CONTACT_MERGED, Time.zone.now, contact: @base_contact)
     @base_contact.update!(merged_attributes)
+  end
+
+  # The base contact inherits the custom attributes it does not have, file attributes included. Destroying the
+  # mergee purges the files it still holds, so it keeps only the values the merge drops in favour of the base.
+  def remove_mergee_contact
+    @mergee_contact.reload
+    @mergee_contact.custom_attributes = @mergee_contact.custom_attributes.slice(*base_contact.custom_attributes.keys)
+    @mergee_contact.destroy!
   end
 
   def higher_contact_type

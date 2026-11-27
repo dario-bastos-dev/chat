@@ -8,6 +8,7 @@ import { useAlert } from 'dashboard/composables';
 import ListAttribute from 'dashboard/components-next/CustomAttributes/ListAttribute.vue';
 import CheckboxAttribute from 'dashboard/components-next/CustomAttributes/CheckboxAttribute.vue';
 import DateAttribute from 'dashboard/components-next/CustomAttributes/DateAttribute.vue';
+import FileAttribute from 'dashboard/components-next/CustomAttributes/FileAttribute.vue';
 import OtherAttribute from 'dashboard/components-next/CustomAttributes/OtherAttribute.vue';
 
 const props = defineProps({
@@ -63,6 +64,7 @@ const componentMap = {
   list: ListAttribute,
   checkbox: CheckboxAttribute,
   date: DateAttribute,
+  file: FileAttribute,
   default: OtherAttribute,
 };
 
