@@ -345,6 +345,16 @@ pt_BR:
       sla_missed_next_response: 'Meta de SLA de Próxima Resposta não alcançada para a conversa (#%{display_id})'
       sla_missed_resolution: 'Meta de SLA de Resolução não alcançada para a conversa (#%{display_id})'
       voice_call_missed: 'Chamada perdida · %{inbox_name}'
+      deal_assignment: 'O negócio "%{title}" foi atribuído a você'
+    open_in_browser: 'Abra no navegador para ver os detalhes.'
+    deal_assignment_email:
+      subject: '%{name}, o negócio "%{title}" foi atribuído a você'
+      greeting: 'Olá, %{name},'
+      intro: 'Um negócio foi atribuído a você.'
+      intro_by: '%{assigner} atribuiu um negócio a você.'
+      details: 'Funil: %{pipeline} · Etapa: %{stage}'
+      contact: 'Contato: %{name}'
+      action: 'Abrir o negócio'
     attachment: 'Anexo'
     no_content: 'Sem conteúdo'
   conversations:
@@ -1019,6 +1029,7 @@ pt_BR:
         sla_missed_next_response: 'Uma conversa perde o SLA da próxima resposta'
         sla_missed_resolution: 'Uma conversa perde o SLA de resolução'
         voice_call_missed: 'Uma chamada que tocou para o usuário foi perdida'
+        deal_assignment: 'Um negócio é atribuído ao usuário'
       push:
         real_push_warning: 'Isso envia uma notificação push real para cada dispositivo selecionado. Use somente ao diagnosticar um problema relatado.'
         title_label: 'Título'

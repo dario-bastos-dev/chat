@@ -40,6 +40,42 @@ describe Notification::PushNotificationService do
           expect(Rails.logger).to have_received(:info).with("FCM push sent to #{user.email} with title #{notification.push_message_title}")
         end
       end
+
+      context 'when the notification is about a deal' do
+        let(:deal) { create(:deal, account: account, assignee: user, title: 'Plano anual') }
+        let(:deal_notification) do
+          create(:notification, user: user, account: account, notification_type: 'deal_assignment', primary_actor: deal)
+        end
+
+        it 'links the browser push to the deal in its pipeline' do
+          with_modified_env VAPID_PUBLIC_KEY: 'test' do
+            create(:notification_subscription, user: user)
+
+            described_class.new(notification: deal_notification).perform
+
+            expect(WebPush).to have_received(:payload_send) do |payload|
+              message = JSON.parse(payload[:message])
+              expect(message['url']).to end_with("/app/accounts/#{account.id}/deals/#{deal.pipeline_id}?deal=#{deal.id}")
+            end
+          end
+        end
+
+        it 'sends the mobile push as an alert only, without navigation data' do
+          with_modified_env ENABLE_PUSH_RELAY_SERVER: 'false' do
+            create(:notification_subscription, user: user, subscription_type: 'fcm')
+
+            described_class.new(notification: deal_notification).perform
+
+            expect(fcm_double).to have_received(:send_v1) do |options|
+              expect(options).not_to have_key(:data)
+              expect(options[:notification]).to eq(
+                title: I18n.t('notifications.notification_title.deal_assignment', title: 'Plano anual'),
+                body: I18n.t('notifications.open_in_browser')
+              )
+            end
+          end
+        end
+      end
     end
   end
 

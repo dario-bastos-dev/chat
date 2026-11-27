@@ -34,8 +34,8 @@
 #
 
 class Deal < ApplicationRecord
-  include Events::Types
   include Labelable
+  include DealEvents
 
   STATUSES = %w[open won lost].freeze
 
@@ -66,10 +66,6 @@ class Deal < ApplicationRecord
   before_validation :sync_status_with_stage_type
   before_save :set_won_or_lost_timestamp
   before_save :update_last_activity_at, if: :will_save_change_to_stage_id?
-
-  after_create_commit :dispatch_create_event
-  after_update_commit :dispatch_update_event
-  after_destroy_commit :dispatch_destroy_event
 
   scope :open_deals, -> { where(status: 'open') }
   scope :won_deals, -> { where(status: 'won') }
@@ -175,6 +171,17 @@ class Deal < ApplicationRecord
     }
   end
 
+  # Dados do negocio dentro de uma notificacao (ver Notification#primary_actor_payload).
+  def notification_push_data
+    {
+      deal_id: id,
+      title: title,
+      pipeline_id: pipeline_id,
+      stage_name: stage.name,
+      contact: { name: contact.name, thumbnail: contact.avatar_url }
+    }
+  end
+
   private
 
   def stage_belongs_to_pipeline
@@ -232,54 +239,5 @@ class Deal < ApplicationRecord
 
   def update_last_activity_at
     self.last_activity_at = Time.current
-  end
-
-  def dispatch_create_event
-    Rails.configuration.dispatcher.dispatch(DEAL_CREATED, Time.zone.now, deal: self)
-  end
-
-  def dispatch_update_event
-    # `as_json` e obrigatorio aqui: previous_changes carrega o BigDecimal de
-    # `value`, e o Sidekiq recusa argumentos que nao sejam tipos nativos de
-    # JSON, fazendo a atualizacao inteira estourar ao enfileirar o evento.
-    Rails.configuration.dispatcher.dispatch(DEAL_UPDATED, Time.zone.now, deal: self,
-                                                                        changed_attributes: previous_changes.as_json)
-
-    # Dispatch specific events based on what changed
-    dispatch_won_event if previous_changes.key?('status') && status == 'won'
-    dispatch_lost_event if previous_changes.key?('status') && status == 'lost'
-    dispatch_stage_changed_event(previous_changes['stage_id']&.first, stage_id) if previous_changes.key?('stage_id')
-  end
-
-  def dispatch_destroy_event
-    Rails.configuration.dispatcher.dispatch(DEAL_DELETED, Time.zone.now, deal: self)
-  end
-
-  def dispatch_stage_changed_event(from_stage_id, to_stage_id)
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_STAGE_CHANGED, Time.zone.now,
-      deal: self, from_stage_id: from_stage_id, to_stage_id: to_stage_id
-    )
-  end
-
-  def dispatch_won_event
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_WON, Time.zone.now,
-      deal: self, won_at: won_at
-    )
-  end
-
-  def dispatch_lost_event
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_LOST, Time.zone.now,
-      deal: self, lost_reason: lost_reason
-    )
-  end
-
-  def dispatch_rotting_event
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_ROTTING, Time.zone.now,
-      deal: self, days_inactive: last_activity_at.present? ? (Time.current - last_activity_at).to_i / 1.day : 0
-    )
   end
 end

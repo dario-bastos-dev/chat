@@ -160,5 +160,30 @@ describe NotificationBuilder do
         end.not_to(change { outsider.notifications.count })
       end
     end
+
+    context 'when the primary actor is a deal' do
+      def build_deal_notification(deal)
+        described_class.new(notification_type: 'deal_assignment', user: user, account: account, primary_actor: deal)
+      end
+
+      it 'creates a notification for a deal the user can see' do
+        deal = create(:deal, account: account, assignee: user)
+
+        expect { build_deal_notification(deal).perform }.to change { user.notifications.count }.by(1)
+      end
+
+      it 'does not create a notification for a deal outside the user deal permissions' do
+        deal = create(:deal, account: account, assignee: create(:user, account: account))
+
+        expect { build_deal_notification(deal).perform }.not_to(change { user.notifications.count })
+      end
+
+      it 'does not create a notification when the deal contact is blocked' do
+        deal = create(:deal, account: account, assignee: user)
+        deal.contact.update!(blocked: true)
+
+        expect { build_deal_notification(deal).perform }.not_to(change { user.notifications.count })
+      end
+    end
   end
 end

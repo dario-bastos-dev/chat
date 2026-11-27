@@ -31,6 +31,20 @@ RSpec.describe 'Notifications API', type: :request do
         expect(response_json['data']['payload'].first['id']).to eq notification2.id
         expect(response_json['data']['payload'].first['primary_actor']).not_to be_nil
       end
+
+      # The mobile app reads `primary_actor.id` as a conversation id.
+      it 'returns deal notifications without a primary actor id' do
+        deal = create(:deal, account: account, assignee: admin)
+        create(:notification, account: account, user: admin, notification_type: 'deal_assignment', primary_actor: deal)
+
+        get "/api/v1/accounts/#{account.id}/notifications",
+            headers: admin.create_new_auth_token,
+            as: :json
+
+        deal_payload = response.parsed_body['data']['payload'].find { |item| item['primary_actor_type'] == 'Deal' }
+        expect(deal_payload['primary_actor']).to include('deal_id' => deal.id, 'pipeline_id' => deal.pipeline_id, 'title' => deal.title)
+        expect(deal_payload['primary_actor']).not_to have_key('id')
+      end
     end
   end
 
@@ -71,6 +85,21 @@ RSpec.describe 'Notifications API', type: :request do
 
         expect(response).to have_http_status(:success)
         expect(notification1.reload.read_at).not_to eq('')
+        expect(notification2.reload.read_at).to be_nil
+      end
+
+      it 'updates only the deal notifications when a deal primary actor is passed' do
+        deal = create(:deal, account: account, assignee: admin)
+        deal_notification = create(:notification, account: account, user: admin, notification_type: 'deal_assignment', primary_actor: deal)
+
+        post "/api/v1/accounts/#{account.id}/notifications/read_all",
+             headers: admin.create_new_auth_token,
+             params: { primary_actor_id: deal.id, primary_actor_type: 'Deal' },
+             as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(deal_notification.reload.read_at).to be_present
+        expect(notification1.reload.read_at).to be_nil
         expect(notification2.reload.read_at).to be_nil
       end
     end

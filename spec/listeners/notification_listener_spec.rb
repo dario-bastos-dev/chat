@@ -240,4 +240,30 @@ describe NotificationListener do
       end
     end
   end
+
+  describe 'deal_assignee_changed' do
+    let(:deal) { create(:deal, account: account, assignee: first_agent) }
+
+    def deal_event(notifiable:)
+      Events::Base.new(:'deal.assignee_changed', Time.zone.now,
+                       deal: deal, notifiable_assignee_change: notifiable, performed_by: user)
+    end
+
+    it 'notifies the new assignee, with the assigner as secondary actor' do
+      listener.deal_assignee_changed(deal_event(notifiable: true))
+
+      notification = first_agent.notifications.last
+      expect(notification).to have_attributes(notification_type: 'deal_assignment', primary_actor: deal, secondary_actor: user)
+    end
+
+    it 'does not notify when the change is not notifiable' do
+      expect { listener.deal_assignee_changed(deal_event(notifiable: false)) }.not_to change(Notification, :count)
+    end
+
+    it 'does not notify when the deal was unassigned before the job ran' do
+      deal.update!(assignee: nil)
+
+      expect { listener.deal_assignee_changed(deal_event(notifiable: true)) }.not_to change(Notification, :count)
+    end
+  end
 end

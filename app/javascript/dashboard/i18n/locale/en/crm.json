@@ -89,6 +89,7 @@
       "CREATED": "Created at",
       "MOVE_ERROR": "Error moving deal",
       "LOAD_ERROR": "Error loading deals",
+      "LINKED_DEAL_ERROR": "This deal is not available to you",
       "LOAD_MORE": "Load more ({count} remaining)",
       "LOADING_MORE": "Loading...",
       "DELETE_CONFIRM": "Are you sure you want to delete this deal? This action cannot be undone.",

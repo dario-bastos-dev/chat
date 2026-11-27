@@ -26,7 +26,8 @@
       "SLA_MISSED_FIRST_RESPONSE": "Primeira resposta da meta de SLA perdida na conversa",
       "SLA_MISSED_NEXT_RESPONSE": "Próxima resposta da meta de SLA perdida na conversa",
       "SLA_MISSED_RESOLUTION": "A resolução da meta de SLA foi perdida na conversa",
-      "VOICE_CALL_MISSED": "Chamada perdida"
+      "VOICE_CALL_MISSED": "Chamada perdida",
+      "DEAL_ASSIGNMENT": "Um negócio foi atribuído a você"
     },
     "TYPES_NEXT": {
       "CONVERSATION_MENTION": "Mencionado",
@@ -38,6 +39,7 @@
       "PARTICIPATING_CONVERSATION_NEW_MESSAGE": "Nova Mensagem",
       "ASSIGNED_CONVERSATION_NEW_MESSAGE": "Nova Mensagem",
       "VOICE_CALL_MISSED": "Chamada perdida",
+      "DEAL_ASSIGNMENT": "Negócio atribuído a você",
       "SNOOZED_UNTIL": "Adiado para {time}",
       "SNOOZED_ENDS": "Adiamento encerrado"
     },

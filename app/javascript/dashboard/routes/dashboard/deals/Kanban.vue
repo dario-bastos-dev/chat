@@ -191,6 +191,9 @@ export default {
         this.loadData();
       }
     },
+    '$route.query.deal': function openLinkedDealOnChange() {
+      this.openLinkedDeal();
+    },
     // Filtros rodam no backend: qualquer mudanca recarrega o board. O debounce
     // evita uma requisicao por tecla digitada.
     boardFilters: {
@@ -203,6 +206,7 @@ export default {
   },
   mounted() {
     this.loadData();
+    this.openLinkedDeal();
     document.addEventListener('click', this.handleClickOutside);
     document.addEventListener('click', this.handleClickOutsideBulk);
     emitter.on(BUS_EVENTS.DEAL_CHANGED, this.onRemoteDealChange);
@@ -387,7 +391,24 @@ export default {
       this.selectedDeal = deal;
       this.showDealDrawer = true;
     },
+    // Notification links (`?deal=<id>`) open the deal drawer directly.
+    async openLinkedDeal() {
+      const dealId = Number(this.$route.query.deal);
+      if (!dealId) return;
+
+      try {
+        const deal = await this.$store.dispatch('deals/show', dealId);
+        this.openDealDrawer(deal);
+      } catch (error) {
+        this.$toast.error(this.$t('CRM.DEALS.LINKED_DEAL_ERROR'));
+      }
+    },
     closeDealDrawer() {
+      if (this.$route.query.deal) {
+        const query = { ...this.$route.query };
+        delete query.deal;
+        this.$router.replace({ query });
+      }
       this.showDealDrawer = false;
       setTimeout(() => {
         if (!this.showDealDrawer) {

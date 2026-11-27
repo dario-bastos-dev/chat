@@ -19,4 +19,15 @@ RSpec.describe Notification::RemoveDuplicateNotificationJob do
     described_class.perform_now(duplicate_notification)
     expect(Notification.count).to eq(1)
   end
+
+  it 'keeps the notification of a deal that shares the conversation id' do
+    deal = create(:deal, id: conversation.id, account: conversation.account)
+    conversation_notification = create(:notification, user: user, primary_actor: conversation, account: conversation.account)
+    deal_notification = create(:notification, user: user, notification_type: 'deal_assignment', primary_actor: deal,
+                                              account: conversation.account)
+
+    described_class.perform_now(deal_notification)
+
+    expect(Notification.where(id: [conversation_notification.id, deal_notification.id]).count).to eq(2)
+  end
 end

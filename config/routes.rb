@@ -813,6 +813,8 @@ Rails.application.routes.draw do
   scope path: 'app', as: 'app' do
     resources :accounts, only: [:show] do
       resources :conversations, only: [:show]
+      # Kanban of the deal's pipeline; `?deal=` opens the deal drawer.
+      get 'deals/:pipeline_id', to: 'dashboard#index', as: :pipeline_deals
     end
   end
 

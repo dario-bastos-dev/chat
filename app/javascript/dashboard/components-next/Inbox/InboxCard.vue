@@ -8,7 +8,10 @@ import {
   snoozedReopenTimeToTimestamp,
   shortenSnoozeTime,
 } from 'dashboard/helper/snoozeHelpers';
-import { NOTIFICATION_TYPES_MAPPING } from 'dashboard/routes/dashboard/inbox/helpers/InboxViewHelpers';
+import {
+  NOTIFICATION_TYPES_MAPPING,
+  DEAL_PRIMARY_ACTOR_TYPE,
+} from 'dashboard/routes/dashboard/inbox/helpers/InboxViewHelpers';
 
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 import Avatar from 'dashboard/components-next/avatar/Avatar.vue';
@@ -46,14 +49,28 @@ const getMessageClasses = {
 };
 
 const primaryActor = computed(() => props.inboxItem?.primaryActor);
+const isDealNotification = computed(
+  () => props.inboxItem?.primaryActorType === DEAL_PRIMARY_ACTOR_TYPE
+);
 const meta = computed(() => primaryActor.value?.meta);
-const assigneeMeta = computed(() => meta.value?.sender);
+// A deal has no conversation sender: the card shows the deal's contact instead.
+const assigneeMeta = computed(() =>
+  isDealNotification.value ? primaryActor.value?.contact : meta.value?.sender
+);
 const isUnread = computed(() => !props.inboxItem?.readAt);
 const inbox = computed(() => props.stateInbox);
 
 const inboxIcon = computed(() => {
+  if (isDealNotification.value) return null;
+
   const { channelType, medium, voiceEnabled, provider } = inbox.value;
-  return getInboxIconByType(channelType, medium, 'fill', voiceEnabled, provider);
+  return getInboxIconByType(
+    channelType,
+    medium,
+    'fill',
+    voiceEnabled,
+    provider
+  );
 });
 
 const hasSlaThreshold = computed(() => {

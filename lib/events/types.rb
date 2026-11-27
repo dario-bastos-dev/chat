@@ -72,6 +72,7 @@ module Events::Types
   DEAL_UPDATED = 'deal.updated'
   DEAL_DELETED = 'deal.deleted'
   DEAL_STAGE_CHANGED = 'deal.stage_changed'
+  DEAL_ASSIGNEE_CHANGED = 'deal.assignee_changed'
   DEAL_WON = 'deal.won'
   DEAL_LOST = 'deal.lost'
   DEAL_ROTTING = 'deal.rotting'
