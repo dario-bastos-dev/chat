@@ -280,6 +280,7 @@
       "ADD_MEMBERS_TITLE": "Add members to the group",
       "ADD_MEMBERS_DESCRIPTION": "Pick contacts, or type numbers in full international form.",
       "MEMBERS_ADDED": "{count} person added to the group | {count} people added to the group",
+      "ALREADY_MEMBERS": "{count} person was already in the group | {count} people were already in the group",
       "ADD_MEMBERS_ERROR": "Could not add the members. Please try again.",
       "DONE": "Done"
     },

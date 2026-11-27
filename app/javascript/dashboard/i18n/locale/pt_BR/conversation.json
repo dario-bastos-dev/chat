@@ -276,6 +276,7 @@
       "ADD_MEMBERS_TITLE": "Adicionar membros ao grupo",
       "ADD_MEMBERS_DESCRIPTION": "Escolha contatos ou digite números no formato internacional completo.",
       "MEMBERS_ADDED": "{count} pessoa adicionada ao grupo | {count} pessoas adicionadas ao grupo",
+      "ALREADY_MEMBERS": "{count} pessoa já estava no grupo | {count} pessoas já estavam no grupo",
       "ADD_MEMBERS_ERROR": "Não foi possível adicionar os membros. Tente novamente.",
       "DONE": "Concluir"
     },

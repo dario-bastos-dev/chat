@@ -40,7 +40,7 @@ RSpec.describe 'Group participants API', type: :request do
       post url, params: { participants: ['+5527998999017', '+5511988887777'] }, headers: agent.create_new_auth_token, as: :json
 
       expect(response).to have_http_status(:success)
-      expect(response.parsed_body).to eq('added' => ['+5527998999017'], 'not_added' => ['+5511988887777'])
+      expect(response.parsed_body).to eq('added' => ['+5527998999017'], 'already_members' => [], 'not_added' => ['+5511988887777'])
     end
 
     it 'asks for at least one person' do

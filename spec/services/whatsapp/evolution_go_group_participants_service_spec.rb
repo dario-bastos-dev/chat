@@ -53,7 +53,29 @@ describe Whatsapp::EvolutionGoGroupParticipantsService do
   end
 
   it 'tells who joined from who WhatsApp kept out, despite the success answer' do
-    expect(service.perform).to eq(added: ['+5527998999017'], not_added: ['+5511988887777'])
+    expect(service.perform).to eq(added: ['+5527998999017'], already_members: [], not_added: ['+5511988887777'])
+  end
+
+  context 'when someone asked for was already in the group' do
+    let(:stored_attributes) do
+      { 'group_participants_version' => 'v1',
+        'group_participants' => [
+          { 'jid' => '5527999990000@s.whatsapp.net', 'phone' => '5527999990000@s.whatsapp.net', 'admin' => true },
+          # Stored without the ninth digit, as WhatsApp may know a Brazilian mobile.
+          { 'jid' => '2704@lid', 'phone' => '552798999017@s.whatsapp.net', 'admin' => false }
+        ] }
+    end
+
+    it 'tells them apart from who actually joined' do
+      expect(service.perform).to eq(added: [], already_members: ['+5527998999017'], not_added: ['+5511988887777'])
+    end
+
+    it 'does not record them as added' do
+      service.perform
+      perform_enqueued_jobs
+
+      expect(conversation.messages.activity.count).to eq(0)
+    end
   end
 
   it 'stores the new roster on the conversation' do

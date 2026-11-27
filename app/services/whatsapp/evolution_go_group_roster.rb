@@ -4,6 +4,19 @@
 class Whatsapp::EvolutionGoGroupRoster
   pattr_initialize [:inbox!, :group_info!]
 
+  # The phone digits among a group's jids; lid ones name nobody by phone.
+  def self.phone_digits(jids)
+    jids.filter_map do |jid|
+      jid.to_s.split('@').first.split(':').first if jid.to_s.end_with?('@s.whatsapp.net')
+    end
+  end
+
+  # WhatsApp may know a Brazilian mobile with or without its ninth digit, so either spelling counts.
+  def self.phone_among?(digits, phone_digits)
+    variant = Whatsapp::PhoneNormalizers::BrazilPhoneNormalizer.new.ninth_digit_variant(digits)
+    [digits, variant].compact.intersect?(phone_digits)
+  end
+
   def known?
     group_info['Participants'].present?
   end
@@ -23,11 +36,8 @@ class Whatsapp::EvolutionGoGroupRoster
     }
   end
 
-  # Whether a phone number is in the group. WhatsApp may know a Brazilian mobile with or without
-  # its ninth digit, so either spelling counts.
   def includes_phone?(digits)
-    variant = Whatsapp::PhoneNormalizers::BrazilPhoneNormalizer.new.ninth_digit_variant(digits)
-    [digits, variant].compact.intersect?(member_phone_digits)
+    self.class.phone_among?(digits, member_phone_digits)
   end
 
   private
@@ -53,11 +63,7 @@ class Whatsapp::EvolutionGoGroupRoster
   end
 
   def member_phone_digits
-    @member_phone_digits ||= raw_participants.flat_map do |participant|
-      [participant['PhoneNumber'], participant['JID']].filter_map do |jid|
-        jid.to_s.split('@').first.split(':').first if jid.to_s.end_with?('@s.whatsapp.net')
-      end
-    end
+    @member_phone_digits ||= self.class.phone_digits(raw_participants.flat_map { |participant| participant.values_at('PhoneNumber', 'JID') })
   end
 
   # EvoGO leaves DisplayName empty for anyone who is not in the phone's own address book, so a

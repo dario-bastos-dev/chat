@@ -4,22 +4,33 @@
 class Whatsapp::EvolutionGoGroupParticipantsService
   pattr_initialize [:conversation!, :user!, :participants!]
 
-  # Returns who joined and who did not; the latter can still be sent the invite link.
+  # Returns who joined, who was in the group already and who WhatsApp kept out; the last can still
+  # be sent the invite link.
   def perform
-    raise ActiveRecord::RecordNotFound unless conversation.contact.whatsapp_group?
-    raise CustomExceptions::EvolutionGoGroupError.new(reason: :groups_disabled) unless inbox.channel.evolution_go_groups_enabled?
-    raise CustomExceptions::EvolutionGoGroupError.new(reason: :not_admin) unless can_add_members?
+    ensure_members_can_be_added!
 
+    # Read before the roster below replaces it.
+    previous_phones = stored_member_phones
     provider.add_group_participants(group_jid, participants)
-    roster = Whatsapp::EvolutionGoGroupRoster.new(inbox: inbox, group_info: provider.fetch_group_info(group_jid) || {})
+    roster = fresh_roster
     store_roster(roster)
 
-    added, not_added = partition(roster)
-    record_activity(added) if added.any?
-    { added: added, not_added: not_added }
+    result = classify(roster, previous_phones)
+    record_activity(result[:added]) if result[:added].any?
+    result
   end
 
   private
+
+  def ensure_members_can_be_added!
+    raise ActiveRecord::RecordNotFound unless conversation.contact.whatsapp_group?
+    raise CustomExceptions::EvolutionGoGroupError.new(reason: :groups_disabled) unless inbox.channel.evolution_go_groups_enabled?
+    raise CustomExceptions::EvolutionGoGroupError.new(reason: :not_admin) unless can_add_members?
+  end
+
+  def fresh_roster
+    Whatsapp::EvolutionGoGroupRoster.new(inbox: inbox, group_info: provider.fetch_group_info(group_jid) || {})
+  end
 
   def inbox
     conversation.inbox
@@ -59,11 +70,29 @@ class Whatsapp::EvolutionGoGroupParticipantsService
     conversation.update!(additional_attributes: stored_attributes.merge(roster.attributes))
   end
 
-  # Without a roster there is nothing to tell who joined from who did not, and Evolution GO did
-  # accept them all.
-  def partition(roster)
-    added, not_added = participants.partition { |number| !roster.known? || roster.includes_phone?(number) }
-    [added, not_added].map { |numbers| numbers.map { |number| "+#{number}" } }
+  # WhatsApp does not complain about someone who is in the group already, so the roster stored
+  # before the request is what tells them apart from who just joined.
+  def stored_member_phones
+    Whatsapp::EvolutionGoGroupRoster.phone_digits(
+      Array(stored_attributes['group_participants']).flat_map { |member| member.values_at('phone', 'jid') }
+    )
+  end
+
+  # Without a fresh roster there is nothing to tell who joined from who did not, and Evolution GO
+  # did accept them all.
+  def classify(roster, previous_phones)
+    result = { added: [], already_members: [], not_added: [] }
+    participants.each do |number|
+      result[outcome(number, roster, previous_phones)] << "+#{number}"
+    end
+    result
+  end
+
+  def outcome(number, roster, previous_phones)
+    return :not_added if roster.known? && !roster.includes_phone?(number)
+    return :already_members if Whatsapp::EvolutionGoGroupRoster.phone_among?(number, previous_phones)
+
+    :added
   end
 
   def record_activity(added)

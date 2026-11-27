@@ -55,6 +55,15 @@ const addMembers = async () => {
         )
       );
     }
+    if (data.already_members.length) {
+      useAlert(
+        t(
+          'CONVERSATION.WHATSAPP_GROUP.ALREADY_MEMBERS',
+          { count: data.already_members.length },
+          data.already_members.length
+        )
+      );
+    }
     if (data.not_added.length) {
       notAdded.value = data.not_added;
     } else {
