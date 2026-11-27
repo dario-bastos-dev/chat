@@ -99,6 +99,22 @@ RSpec.describe 'Webhooks::EvolutionGoController', type: :request do
       expect { post_webhook(payload) }
         .to have_enqueued_job(Webhooks::EvolutionGoEventsJob)
     end
+
+    # A received call opens a conversation and rings agents, which an inactive channel must not do.
+    it 'drops a call offer' do
+      payload = { event: 'CallOffer', instanceToken: instance_token, data: { 'CallID' => 'CALL1' } }
+
+      expect { post_webhook(payload) }
+        .not_to have_enqueued_job(Webhooks::EvolutionGoEventsJob)
+    end
+
+    # A call already in the dashboard must still end there.
+    it 'lets the end of a call through' do
+      payload = { event: 'CallTerminate', instanceToken: instance_token, data: { 'CallID' => 'CALL1' } }
+
+      expect { post_webhook(payload) }
+        .to have_enqueued_job(Webhooks::EvolutionGoEventsJob)
+    end
   end
 
   describe 'payload forwarding' do
