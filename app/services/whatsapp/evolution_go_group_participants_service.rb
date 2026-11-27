@@ -24,7 +24,8 @@ class Whatsapp::EvolutionGoGroupParticipantsService
 
   def ensure_members_can_be_added!
     raise ActiveRecord::RecordNotFound unless conversation.contact.whatsapp_group?
-    raise CustomExceptions::EvolutionGoGroupError.new(reason: :groups_disabled) unless inbox.channel.evolution_go_groups_enabled?
+
+    CustomExceptions::EvolutionGoGroupError.ensure_groups_enabled!(inbox)
     raise CustomExceptions::EvolutionGoGroupError.new(reason: :not_admin) unless can_add_members?
   end
 

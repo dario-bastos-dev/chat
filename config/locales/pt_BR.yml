@@ -187,6 +187,7 @@ pt_BR:
         missing_number: 'O contato não tem um número de WhatsApp.'
         invalid_number: 'Número de WhatsApp inválido: %{number}. Use apenas dígitos, com DDI e DDD.'
         groups:
+          groups_unsupported: 'Os grupos do WhatsApp só estão disponíveis em caixas de entrada Evolution GO.'
           groups_disabled: 'Os grupos estão desligados nesta caixa de entrada. Ligue-os antes nas configurações da caixa de entrada.'
           instance_not_configured: 'A instância do Evolution GO desta caixa de entrada não está configurada. Reconecte a caixa de entrada e tente novamente.'
           api_error: 'O WhatsApp recusou o pedido: %{error}'

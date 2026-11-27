@@ -248,6 +248,7 @@ en:
         missing_number: 'The contact has no WhatsApp number.'
         invalid_number: 'Invalid WhatsApp number: %{number}. Use digits only, with the country and area codes.'
         groups:
+          groups_unsupported: 'WhatsApp groups are only available on Evolution GO inboxes.'
           groups_disabled: 'Groups are turned off for this inbox. Turn them on in the inbox settings first.'
           instance_not_configured: 'The Evolution GO instance of this inbox is not configured. Reconnect the inbox and try again.'
           api_error: 'WhatsApp refused the request: %{error}'

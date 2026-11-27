@@ -7,7 +7,8 @@ class Whatsapp::EvolutionGoGroupInviteService
   # Returns the private conversation the link went out in.
   def perform
     raise ActiveRecord::RecordNotFound unless group_conversation.contact.whatsapp_group?
-    raise CustomExceptions::EvolutionGoGroupError.new(reason: :groups_disabled) unless inbox.channel.evolution_go_groups_enabled?
+
+    CustomExceptions::EvolutionGoGroupError.ensure_groups_enabled!(inbox)
 
     link = provider.group_invite_link(group_conversation.contact.identifier)
     raise CustomExceptions::EvolutionGoGroupError.new(reason: :api_error, error: 'missing invite link') if link.blank?

@@ -8,7 +8,7 @@ class Whatsapp::EvolutionGoGroupCreationService
   # Returns the conversation and the numbers WhatsApp kept out of the group, who can still be sent
   # the invite link.
   def perform
-    raise CustomExceptions::EvolutionGoGroupError.new(reason: :groups_disabled) unless inbox.channel.evolution_go_groups_enabled?
+    CustomExceptions::EvolutionGoGroupError.ensure_groups_enabled!(inbox)
 
     group_jid = create_group
     describe_group(group_jid)

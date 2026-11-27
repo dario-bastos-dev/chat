@@ -97,6 +97,17 @@ RSpec.describe 'WhatsApp groups API', type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
 
+    it 'refuses an inbox that is not Evolution GO, instead of failing' do
+      widget_inbox = create(:inbox, account: account)
+      create(:inbox_member, inbox: widget_inbox, user: agent)
+      widget_url = api_v1_account_inbox_whatsapp_groups_url(account_id: account.id, inbox_id: widget_inbox.id)
+
+      post widget_url, params: params, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['message']).to eq('WhatsApp groups are only available on Evolution GO inboxes.')
+    end
+
     context 'when the inbox has groups turned off' do
       let(:groups_enabled) { false }
 

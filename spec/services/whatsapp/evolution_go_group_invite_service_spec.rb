@@ -49,6 +49,13 @@ describe Whatsapp::EvolutionGoGroupInviteService do
     expect(service.perform).to eq(existing)
   end
 
+  it 'refuses a group-looking conversation on an inbox that is not Evolution GO' do
+    widget_conversation = create(:conversation, account: account, inbox: create(:inbox, account: account), contact: group_contact)
+
+    expect { described_class.new(group_conversation: widget_conversation, user: agent, phone_number: '5511988887777').perform }
+      .to raise_error(CustomExceptions::EvolutionGoGroupError, /only available on Evolution GO/)
+  end
+
   it 'sends nothing when WhatsApp gives no link' do
     stub_request(:post, 'https://evogo.test/group/invitelink').to_return(status: 500, body: { error: 'not-authorized' }.to_json)
 

@@ -134,6 +134,15 @@ describe Whatsapp::EvolutionGoGroupParticipantsService do
     end
   end
 
+  # A contact identifier is set through the contacts API, so one ending in @g.us can sit on any inbox.
+  it 'refuses a group-looking conversation on an inbox that is not Evolution GO' do
+    widget_inbox = create(:inbox, account: account)
+    widget_conversation = create(:conversation, account: account, inbox: widget_inbox, contact: group_contact)
+
+    expect { described_class.new(conversation: widget_conversation, user: agent, participants: participants).perform }
+      .to raise_error(CustomExceptions::EvolutionGoGroupError, 'WhatsApp groups are only available on Evolution GO inboxes.')
+  end
+
   it 'refuses a conversation that is not a group' do
     private_conversation = create(:conversation, account: account, inbox: channel.inbox)
 
