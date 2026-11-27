@@ -1,8 +1,11 @@
 # Opens a one to one conversation with a member of a WhatsApp group, on the number the group came
 # through. The member becomes a regular contact, matched the way an incoming message would match
 # them, so their reply lands in this conversation instead of starting another one.
+#
+# participant_details stands in for the roster when the person is not a member (yet): someone
+# WhatsApp kept out of the group, who is being sent the invite link instead.
 class Whatsapp::GroupParticipantConversationService
-  pattr_initialize [:group_conversation!, :participant_jid!, :user!]
+  pattr_initialize [:group_conversation!, :participant_jid!, :user!, :participant_details]
 
   def perform
     raise ActiveRecord::RecordNotFound unless group_conversation.contact.whatsapp_group?
@@ -23,7 +26,7 @@ class Whatsapp::GroupParticipantConversationService
   # The roster is what the group reported about itself. A group that never reported one still
   # names whoever spoke on each of their messages.
   def participant
-    @participant ||= roster_participant || speaker_participant
+    @participant ||= participant_details || roster_participant || speaker_participant
   end
 
   def roster_participant

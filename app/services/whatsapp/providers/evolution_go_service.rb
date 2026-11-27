@@ -521,6 +521,31 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     nil
   end
 
+  # The group actions below are asked for by an agent who is waiting on the answer, so a refusal
+  # raises with the reason Evolution GO gave instead of quietly returning nothing.
+
+  # Answers with the new group's jid; participants are bare phone numbers.
+  def create_group(name, participants)
+    response = group_request('group/create', { groupName: name, participants: participants })
+    response.parsed_response.dig('data', 'jid')
+  end
+
+  # Evolution GO answers success even when WhatsApp turned some of the numbers away (someone whose
+  # privacy settings keep them out of groups), so only a fresh /group/info says who actually joined.
+  def add_group_participants(group_jid, participants)
+    group_request('group/participant', { groupJid: group_jid, participants: participants, action: 'add' })
+  end
+
+  def set_group_description(group_jid, description)
+    group_request('group/description', { groupJid: group_jid, description: description })
+  end
+
+  # The full https://chat.whatsapp.com/... link of the group, kept as it is across calls.
+  def group_invite_link(group_jid)
+    response = group_request('group/invitelink', { groupJid: group_jid, reset: false })
+    response.parsed_response['data']
+  end
+
   def get_avatar(phone_number_or_jid)
     return nil unless evolution_go_configured? && instance_token.present?
 
@@ -658,6 +683,16 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
       'Content-Type' => 'application/json',
       'apikey' => instance_token
     }
+  end
+
+  def group_request(endpoint, body)
+    raise CustomExceptions::EvolutionGoGroupError.new(reason: :instance_not_configured) unless evolution_go_configured? && instance_token.present?
+
+    response = evolution_request(:post, "#{api_base_url}/#{endpoint}", headers: instance_headers, body: body.to_json, timeout: 30)
+    return response if response.success?
+
+    Rails.logger.error "[EVOLUTION_GO] #{endpoint} failed: #{response.code} - #{response.body}"
+    raise CustomExceptions::EvolutionGoGroupError.new(reason: :api_error, error: response.message)
   end
 
   # Only alwaysOnline, readMessages and ignoreGroups are user facing; the rest is fixed for this

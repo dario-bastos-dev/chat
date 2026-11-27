@@ -339,6 +339,20 @@ describe ActionCableListener do
     end
   end
 
+  describe '#conversation_group_participants_updated' do
+    let(:event) { Events::Base.new(:'conversation.group_participants_updated', Time.zone.now, conversation: conversation) }
+
+    it 'sends the conversation, members included, to the agents who can see it and nobody else' do
+      expect(ActionCableBroadcastJob).to receive(:perform_later).with(
+        a_collection_containing_exactly(agent.pubsub_token, admin.pubsub_token),
+        'conversation.group_participants_updated',
+        conversation.push_event_data.merge(account_id: account.id)
+      )
+
+      listener.conversation_group_participants_updated(event)
+    end
+  end
+
   describe '#conversation_status_changed' do
     let!(:event) { Events::Base.new(:'conversation.status_changed', Time.zone.now, conversation: conversation) }
 

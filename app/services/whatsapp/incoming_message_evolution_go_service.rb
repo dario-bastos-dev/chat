@@ -204,7 +204,7 @@ class Whatsapp::IncomingMessageEvolutionGoService
   end
 
   def groups_enabled?
-    ['true', true].include?(inbox.channel.provider_config&.dig('groups_enabled'))
+    inbox.channel.evolution_go_groups_enabled?
   end
 
   def group_jid
@@ -688,57 +688,20 @@ class Whatsapp::IncomingMessageEvolutionGoService
   end
 
   # Who is in the group, as EvoGO reported it alongside the message. Kept on the conversation so a
-  # reply can mention a member without asking the API who they are. WhatsApp bumps
-  # ParticipantVersionID whenever the roster changes, which is what spares a write per message.
+  # reply can mention a member without asking the API who they are.
   def sync_group_participants
     return unless is_group?
     # Nothing new arrived and the roster is already stored: asking the API on every message of a
     # group whose payload omits groupData would be a request per message.
     return if group_data.blank? && @conversation.additional_attributes['group_participants'].present?
-    return if group_info['Participants'].blank?
 
-    version = group_info['ParticipantVersionID'].to_s
-    return if @conversation.additional_attributes['group_participants_version'] == version
+    roster = Whatsapp::EvolutionGoGroupRoster.new(inbox: inbox, group_info: group_info)
+    return unless roster.known?
+    return if @conversation.additional_attributes['group_participants_version'] == roster.version
 
-    @conversation.update!(
-      additional_attributes: @conversation.additional_attributes.merge(
-        'group_participants' => group_participants,
-        'group_participant_count' => group_info['ParticipantCount'],
-        'group_participants_version' => version
-      )
-    )
+    @conversation.update!(additional_attributes: @conversation.additional_attributes.merge(roster.attributes))
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION_GO MSG] Failed to store group participants: #{e.message}"
-  end
-
-  # A member is addressed by their lid on a lid group and by their phone otherwise, so both are
-  # kept. The owner counts as an admin: the distinction does not matter to anything downstream.
-  def group_participants
-    known = contact_names_by_phone
-    group_info['Participants'].map do |participant|
-      phone = participant['PhoneNumber']
-      {
-        'jid' => participant['JID'],
-        'lid' => participant['LID'],
-        'phone' => phone,
-        'name' => participant['DisplayName'].presence || known[phone.to_s.split('@').first],
-        'admin' => participant['IsAdmin'] == true || participant['IsSuperAdmin'] == true
-      }
-    end
-  end
-
-  # EvoGO leaves DisplayName empty for anyone who is not in the phone's own address book, so a
-  # member the account has already talked to is named after their contact. One query for the whole
-  # roster, and only while the roster is being written, which the version id already makes rare.
-  def contact_names_by_phone
-    phones = group_info['Participants'].filter_map { |p| p['PhoneNumber'].to_s.split('@').first.presence }
-    return {} if phones.empty?
-
-    inbox.account.contacts
-         .where(phone_number: phones.map { |phone| "+#{phone}" })
-         .pluck(:phone_number, :name)
-         .to_h { |phone_number, name| [phone_number.delete_prefix('+'), name.presence] }
-         .compact
   end
 
   # --- Message creation ---

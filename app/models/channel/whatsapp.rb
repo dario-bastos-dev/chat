@@ -79,6 +79,12 @@ class Channel::Whatsapp < ApplicationRecord
     provider == 'whatsapp_cloud'
   end
 
+  # An Evolution GO inbox that has not opted in tells the instance to drop group events, so a group
+  # there neither reaches the dashboard nor can be worked from it.
+  def evolution_go_groups_enabled?
+    evolution_go_provider? && ['true', true].include?(provider_config&.dig('groups_enabled'))
+  end
+
   def provider_service
     case provider
     when 'whatsapp_cloud'

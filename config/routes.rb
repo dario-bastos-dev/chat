@@ -229,6 +229,8 @@ Rails.application.routes.draw do
               resources :labels, only: [:create, :index]
               resource :participants, only: [:show, :create, :update, :destroy]
               resource :group_participant_conversation, only: [:create]
+              resources :group_participants, only: [:create]
+              resource :group_invite, only: [:create]
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
               resources :scheduled_messages, only: [:index, :create, :update, :destroy]
@@ -431,6 +433,7 @@ Rails.application.routes.draw do
             post :evolution_go_disconnect, on: :member
             get :evolution_go_settings, on: :member
             get :evolution_go_diagnostics, on: :member
+            resources :whatsapp_groups, only: [:create], controller: 'inboxes/whatsapp_groups'
             if ChatwootApp.enterprise?
               resource :conference, only: %i[create destroy], controller: 'conference' do
                 get :token, on: :member

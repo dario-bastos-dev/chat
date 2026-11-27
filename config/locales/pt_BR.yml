@@ -186,6 +186,16 @@ pt_BR:
         instance_not_configured: 'A instância do Evolution GO desta caixa de entrada não está configurada. Reconecte a caixa de entrada e tente novamente.'
         missing_number: 'O contato não tem um número de WhatsApp.'
         invalid_number: 'Número de WhatsApp inválido: %{number}. Use apenas dígitos, com DDI e DDD.'
+        groups:
+          groups_disabled: 'Os grupos estão desligados nesta caixa de entrada. Ligue-os antes nas configurações da caixa de entrada.'
+          instance_not_configured: 'A instância do Evolution GO desta caixa de entrada não está configurada. Reconecte a caixa de entrada e tente novamente.'
+          api_error: 'O WhatsApp recusou o pedido: %{error}'
+          not_admin: 'Só os administradores podem adicionar pessoas a este grupo, e este número não é um deles.'
+          name_required: 'Dê um nome ao grupo.'
+          name_too_long: 'O nome do grupo pode ter no máximo %{count} caracteres.'
+          participants_required: 'Adicione pelo menos uma pessoa ao grupo.'
+          too_many_participants: 'Adicione no máximo %{count} pessoas por vez. Envie o link de convite para as demais.'
+          invalid_number: 'Número de WhatsApp inválido: %{number}. Use o número completo, com DDI e DDD.'
       message_outside_messaging_window: 'A mensagem não foi enviada porque a janela de atendimento de 24 horas do WhatsApp foi encerrada e nenhum parâmetro de modelo foi fornecido. Envie uma mensagem de modelo aprovada.'
       authentication_template_requires_phone: 'Os modelos de autenticação exigem um número de telefone do WhatsApp e não podem ser enviados a um contato que tenha apenas BSUID.'
       template_category_required_for_bsuid: 'Não foi possível verificar a categoria do modelo para este contato que tem apenas BSUID.'
@@ -365,6 +375,7 @@ pt_BR:
   conversations:
     whatsapp:
       group_default_name: 'Grupo do WhatsApp (%{id})'
+      group_invite_message: "Você foi convidado para entrar no grupo do WhatsApp %{group_name}: %{link}"
     captain:
       handoff: 'Transferindo para que outro agente dê assistência.'
     messages:
@@ -388,6 +399,10 @@ pt_BR:
       group_participant_conversation:
         opened_in_group: '%{user_name} abriu uma conversa privada com %{participant_name}'
         opened_from_group: '%{user_name} abriu esta conversa privada a partir do grupo %{group_name}'
+      whatsapp_group:
+        created: '%{user_name} criou este grupo'
+        participants_added: '%{user_name} adicionou %{participants} ao grupo'
+        description_failed: 'Não foi possível definir a descrição do grupo: %{error}'
       captain:
         resolved: 'A conversa foi marcada como resolvida por %{user_name} por inatividade'
         resolved_with_reason: 'A conversa foi marcada como resolvida por %{user_name} (%{reason})'

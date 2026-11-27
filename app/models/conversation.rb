@@ -487,10 +487,18 @@ class Conversation < ApplicationRecord
       CONVERSATION_RESOLVED => -> { saved_change_to_status? && resolved? },
       CONVERSATION_STATUS_CHANGED => -> { saved_change_to_status? },
       CONVERSATION_READ => -> { saved_change_to_contact_last_seen_at? },
-      CONVERSATION_CONTACT_CHANGED => -> { saved_change_to_contact_id? }
+      CONVERSATION_CONTACT_CHANGED => -> { saved_change_to_contact_id? },
+      CONVERSATION_GROUP_PARTICIPANTS_UPDATED => -> { saved_change_to_group_participants_version? }
     }.each do |event, condition|
       condition.call && dispatcher_dispatch(event, status_change)
     end
+  end
+
+  # WhatsApp bumps the version whenever a group's members change, so the value, not the key being
+  # there, is what tells a roster update apart from any other write to additional_attributes.
+  def saved_change_to_group_participants_version?
+    before, after = Array(previous_changes['additional_attributes'])
+    before.to_h['group_participants_version'] != after.to_h['group_participants_version']
   end
 
   def dispatcher_dispatch(event_name, changed_attributes = nil)

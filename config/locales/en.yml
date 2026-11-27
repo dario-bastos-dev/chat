@@ -247,6 +247,16 @@ en:
         instance_not_configured: 'The Evolution GO instance of this inbox is not configured. Reconnect the inbox and try again.'
         missing_number: 'The contact has no WhatsApp number.'
         invalid_number: 'Invalid WhatsApp number: %{number}. Use digits only, with the country and area codes.'
+        groups:
+          groups_disabled: 'Groups are turned off for this inbox. Turn them on in the inbox settings first.'
+          instance_not_configured: 'The Evolution GO instance of this inbox is not configured. Reconnect the inbox and try again.'
+          api_error: 'WhatsApp refused the request: %{error}'
+          not_admin: 'Only group admins can add people to this group, and this number is not one of them.'
+          name_required: 'Give the group a name.'
+          name_too_long: 'The group name can have at most %{count} characters.'
+          participants_required: 'Add at least one person to the group.'
+          too_many_participants: 'Add at most %{count} people at a time. Share the invite link with everyone else.'
+          invalid_number: 'Invalid WhatsApp number: %{number}. Use the full number, with the country and area codes.'
       authentication_template_requires_phone: 'Authentication templates require a WhatsApp phone number and cannot be sent to a BSUID-only contact.'
       template_category_required_for_bsuid: 'Template category could not be verified for this BSUID-only contact.'
       contact_info_request:
@@ -424,6 +434,7 @@ en:
   conversations:
     whatsapp:
       group_default_name: 'WhatsApp group (%{id})'
+      group_invite_message: "You are invited to join the WhatsApp group %{group_name}: %{link}"
     export:
       tooltip: Export conversations
       success: 'We will notify you once conversations export file is ready to view.'
@@ -476,6 +487,10 @@ en:
       group_participant_conversation:
         opened_in_group: '%{user_name} opened a private conversation with %{participant_name}'
         opened_from_group: '%{user_name} opened this private conversation from the group %{group_name}'
+      whatsapp_group:
+        created: '%{user_name} created this group'
+        participants_added: '%{user_name} added %{participants} to the group'
+        description_failed: 'The group description could not be set: %{error}'
       captain:
         resolved: 'Conversation was marked resolved by %{user_name} due to inactivity'
         resolved_with_reason: 'Conversation was marked resolved by %{user_name} (%{reason})'

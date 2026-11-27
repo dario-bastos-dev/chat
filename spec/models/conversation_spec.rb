@@ -325,6 +325,37 @@ RSpec.describe Conversation do
     end
   end
 
+  describe 'a WhatsApp group roster change' do
+    let(:conversation) do
+      create(:conversation, additional_attributes: { 'group_participants' => [], 'group_participants_version' => 'v1' })
+    end
+
+    before do
+      conversation
+      allow(Rails.configuration.dispatcher).to receive(:dispatch)
+    end
+
+    # Automations, account webhooks and agent bots all listen to conversation updated, and a member
+    # joining a group is not an update any of them asked to hear about.
+    it 'refreshes the dashboards without telling automations, webhooks or bots' do
+      conversation.update!(additional_attributes: conversation.additional_attributes.merge('group_participants_version' => 'v2'))
+
+      expect(Rails.configuration.dispatcher).to have_received(:dispatch)
+        .with(described_class::CONVERSATION_GROUP_PARTICIPANTS_UPDATED, kind_of(Time), hash_including(conversation: conversation))
+      expect(Rails.configuration.dispatcher).not_to have_received(:dispatch)
+        .with(described_class::CONVERSATION_UPDATED, kind_of(Time), anything)
+    end
+
+    it 'stays quiet when something else in the attributes changes' do
+      conversation.update!(additional_attributes: conversation.additional_attributes.merge('mail_subject' => 'Oi'))
+
+      expect(Rails.configuration.dispatcher).not_to have_received(:dispatch)
+        .with(described_class::CONVERSATION_GROUP_PARTICIPANTS_UPDATED, kind_of(Time), anything)
+      expect(Rails.configuration.dispatcher).not_to have_received(:dispatch)
+        .with(described_class::CONVERSATION_UPDATED, kind_of(Time), anything)
+    end
+  end
+
   describe '#update_labels' do
     let(:account) { create(:account) }
     let(:conversation) { create(:conversation, account: account) }
