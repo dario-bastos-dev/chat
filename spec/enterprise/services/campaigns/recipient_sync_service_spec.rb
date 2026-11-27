@@ -111,6 +111,20 @@ describe Campaigns::RecipientSyncService do
     expect(recipient_of(contact)).to be_delivered
   end
 
+  it 'records as sent a contact skipped in one conversation and reached through another' do
+    Campaigns::SkippedRecipientService.new(campaign: campaign, contact: contact, reason: :missing_phone_number).perform
+    conversation = create(:conversation, account: account, inbox: channel.inbox, contact: contact)
+    message = create(:message, account: account, inbox: channel.inbox, conversation: conversation, message_type: :outgoing,
+                               source_id: provider_message_id, additional_attributes: { campaign_id: campaign.id })
+
+    described_class.new(message: message).perform
+
+    recipient = recipient_of(contact)
+    expect(recipient).to be_sent
+    expect(recipient.source_id).to eq(provider_message_id)
+    expect(recipient.error_message).to be_nil
+  end
+
   it 'keeps no recipients for campaigns outside WhatsApp Lite' do
     cloud_channel = create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud',
                                               validate_provider_config: false, sync_templates: false)

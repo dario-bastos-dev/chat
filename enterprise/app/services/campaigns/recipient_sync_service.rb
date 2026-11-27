@@ -18,13 +18,18 @@ class Campaigns::RecipientSyncService
       if message.failed?
         recipient.update_from_whatsapp_status!(status: 'failed', errors: [{ message: message.external_error }])
       elsif accepted_by_provider?
-        recipient.mark_sent!(message.source_id) if recipient.queued?
-        recipient.update_from_whatsapp_status!(status: message.status) unless message.sent?
+        record_delivery_progress
       end
     end
   end
 
   private
+
+  def record_delivery_progress
+    # A contact skipped in one conversation can still be reached through another one in the inbox.
+    recipient.mark_sent!(message.source_id) if recipient.queued? || recipient.skipped?
+    recipient.update_from_whatsapp_status!(status: message.status) unless message.sent?
+  end
 
   def campaign
     @campaign ||= message.account.campaigns.find_by(id: message.additional_attributes['campaign_id'])
