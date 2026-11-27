@@ -37,7 +37,21 @@ export const CHANNEL_TYPES = {
 export const VOICE_CALL_PROVIDERS = {
   TWILIO: 'twilio',
   WHATSAPP: 'whatsapp',
+  EVOLUTION_GO: 'evolution_go',
 };
+
+// Calls that ride WhatsApp with their audio in the agent's browser, so there is
+// no Twilio conference to join or hold.
+export const isWhatsappVoiceProvider = provider =>
+  provider === VOICE_CALL_PROVIDERS.WHATSAPP ||
+  provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO;
+
+// An Evolution GO inbox dials through its paired WhatsApp session as soon as it
+// is connected. It is kept out of getVoiceCallProvider on purpose: that one marks
+// voice inboxes (badges, inbound ringing, compose and calls page filters), and an
+// Evolution GO inbox only places calls from the conversation.
+export const isEvolutionGoCallingEnabled = inbox =>
+  !!(inbox?.evolution_go_calling_enabled || inbox?.evolutionGoCallingEnabled);
 
 export const getVoiceCallProvider = inbox => {
   if (!inbox) return null;
@@ -60,6 +74,7 @@ export const isVoiceCallEnabled = inbox => getVoiceCallProvider(inbox) !== null;
 // Combined channel + voice-wave badge glyph per voice-call provider.
 export const VOICE_CALL_ICONS = {
   [VOICE_CALL_PROVIDERS.WHATSAPP]: 'i-woot-whatsapp-voice',
+  [VOICE_CALL_PROVIDERS.EVOLUTION_GO]: 'i-woot-whatsapp-voice',
   [VOICE_CALL_PROVIDERS.TWILIO]: 'i-woot-voice-call',
 };
 

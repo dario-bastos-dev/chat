@@ -398,6 +398,18 @@ Rails.application.routes.draw do
                 post :initiate
               end
             end
+            resources :evolution_go_calls, only: [] do
+              member do
+                post :accept
+                post :reject
+                post :answered
+                post :terminate
+                post :upload_recording
+              end
+              collection do
+                post :initiate
+              end
+            end
           end
 
           resources :custom_attribute_definitions, only: [:index, :show, :create, :update, :destroy]

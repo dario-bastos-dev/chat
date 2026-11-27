@@ -11,6 +11,11 @@ import {
   cleanupWhatsappSession,
 } from 'dashboard/composables/useWhatsappCallSession';
 import {
+  evolutionGoCallErrorMessage,
+  useEvolutionGoCallSession,
+  sendEvolutionGoTerminateBeacon,
+} from 'dashboard/composables/useEvolutionGoCallSession';
+import {
   handleVoiceCallCreated,
   markCallDismissed,
   markLocalCall,
@@ -26,6 +31,10 @@ import {
 import Timer from 'dashboard/helper/Timer';
 
 const isWhatsappCall = call => call?.provider === VOICE_CALL_PROVIDERS.WHATSAPP;
+// Evolution GO calls are outbound only: dialed from a conversation, with the
+// audio stream opened at dial time, so there is never a join step.
+const isEvolutionGoCall = call =>
+  call?.provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO;
 
 // Globals attached once across all useCallSession() consumers — bubbles in a
 // long thread call this composable many times, and a per-instance Timer +
@@ -46,7 +55,10 @@ const handleBeforeUnloadGlobal = event => {
   event.preventDefault();
   event.returnValue = '';
 };
-const handlePageHideGlobal = () => sendWhatsappTerminateBeacon();
+const handlePageHideGlobal = () => {
+  sendWhatsappTerminateBeacon();
+  sendEvolutionGoTerminateBeacon();
+};
 const handleTwilioDisconnectedGlobal = () =>
   storedCallsStoreRef?.clearActiveCall();
 
@@ -83,11 +95,22 @@ const detachGlobalsOnLastUnmount = () => {
 // Build the action surface used by both the root session composable and the
 // lighter useCallActions consumer. All state is module-scoped — the actions
 // don't depend on per-instance refs, so they're cheap to call from anywhere.
-const buildCallActions = ({ callsStore, whatsappSession, t }) => {
+const buildCallActions = ({
+  callsStore,
+  whatsappSession,
+  evolutionGoSession,
+  t,
+}) => {
   const findCall = callSid => callsStore.calls.find(c => c.callSid === callSid);
 
   const endCall = async ({ conversationId, inboxId, callSid }) => {
     const call = findCall(callSid);
+    if (isEvolutionGoCall(call)) {
+      await evolutionGoSession.endActiveCall(call.callId);
+      globalDurationTimer?.stop();
+      callsStore.clearActiveCall();
+      return;
+    }
     if (isWhatsappCall(call)) {
       // Pass call.callId so a wiped module state (e.g. a prior accept attempt
       // tore down the WebRTC session) doesn't stop us hitting /terminate.
@@ -110,6 +133,32 @@ const buildCallActions = ({ callsStore, whatsappSession, t }) => {
     }
   };
 
+  // A received Evolution GO call. The session marks it active once EvoGO has
+  // answered; a call another agent took or the caller ended (409), or one this
+  // agent can no longer open (401), drops its card.
+  const joinEvolutionGoCall = async call => {
+    globalIsJoining.value = true;
+    try {
+      await evolutionGoSession.acceptIncomingCall({
+        callId: call.callId,
+        callSid: call.callSid,
+      });
+      globalDurationTimer?.start();
+      return { callId: call.callId };
+    } catch (error) {
+      useAlert(
+        evolutionGoCallErrorMessage(error, t, t('CONTACT_PANEL.CALL_FAILED'))
+      );
+      if ([401, 409].includes(error?.response?.status)) {
+        markCallDismissed(call.callSid);
+        callsStore.dismissCall(call.callSid);
+      }
+      return null;
+    } finally {
+      globalIsJoining.value = false;
+    }
+  };
+
   const joinCall = async ({ conversationId, inboxId, callSid }) => {
     if (globalIsJoining.value) return null;
 
@@ -122,10 +171,11 @@ const buildCallActions = ({ callsStore, whatsappSession, t }) => {
     // auto-joins them), so don't short-circuit those.
     if (
       call?.callDirection === VOICE_CALL_DIRECTION.OUTBOUND &&
-      isWhatsappCall(call)
+      (isWhatsappCall(call) || isEvolutionGoCall(call))
     ) {
       return null;
     }
+    if (isEvolutionGoCall(call)) return joinEvolutionGoCall(call);
 
     globalIsJoining.value = true;
     try {
@@ -201,7 +251,14 @@ const buildCallActions = ({ callsStore, whatsappSession, t }) => {
   const rejectIncomingCall = async callSid => {
     const call = findCall(callSid);
     try {
-      if (isWhatsappCall(call) && call?.callId) {
+      if (isEvolutionGoCall(call)) {
+        // Cancelling a dialed call that still rings is a hangup.
+        if (call.callDirection === VOICE_CALL_DIRECTION.OUTBOUND) {
+          await evolutionGoSession.endActiveCall(call.callId);
+        } else {
+          await evolutionGoSession.rejectIncomingCall(call.callId);
+        }
+      } else if (isWhatsappCall(call) && call?.callId) {
         if (call.callDirection === VOICE_CALL_DIRECTION.OUTBOUND) {
           // Outbound calls that are still ringing must be terminated, not
           // rejected (reject is the inbound-side verb on Meta's API).
@@ -302,6 +359,7 @@ export function useCallSession() {
   const store = useStore();
   const callsStore = useCallsStore();
   const whatsappSession = useWhatsappCallSession();
+  const evolutionGoSession = useEvolutionGoCallSession();
   const { t } = useI18n();
 
   const reactive = buildReactiveSurface(callsStore);
@@ -351,7 +409,12 @@ export function useCallSession() {
 
   onUnmounted(() => detachGlobalsOnLastUnmount());
 
-  const actions = buildCallActions({ callsStore, whatsappSession, t });
+  const actions = buildCallActions({
+    callsStore,
+    whatsappSession,
+    evolutionGoSession,
+    t,
+  });
 
   return { ...reactive, ...actions };
 }
@@ -363,10 +426,16 @@ export function useCallSession() {
 export function useCallActions() {
   const callsStore = useCallsStore();
   const whatsappSession = useWhatsappCallSession();
+  const evolutionGoSession = useEvolutionGoCallSession();
   const { t } = useI18n();
 
   const reactive = buildReactiveSurface(callsStore);
-  const actions = buildCallActions({ callsStore, whatsappSession, t });
+  const actions = buildCallActions({
+    callsStore,
+    whatsappSession,
+    evolutionGoSession,
+    t,
+  });
 
   return { ...reactive, ...actions };
 }

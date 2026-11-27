@@ -34,6 +34,7 @@ import AccountHealth from './components/AccountHealth.vue';
 import WhatsappHistorySync from './components/WhatsappHistorySync.vue';
 import VoiceConfigurationPage from './settingsPage/VoiceConfigurationPage.vue';
 import WhatsappCallingPage from './settingsPage/WhatsappCallingPage.vue';
+import EvolutionGoCallsPage from './settingsPage/EvolutionGoCallsPage.vue';
 import WhatsappProfilePage from './settingsPage/WhatsappProfilePage.vue';
 import TwilioHealth from './components/TwilioHealth.vue';
 import WhatsappManualMigrationDialog from './components/WhatsappManualMigrationDialog.vue';
@@ -99,6 +100,7 @@ export default {
     WhatsappHistorySync,
     VoiceConfigurationPage,
     WhatsappCallingPage,
+    EvolutionGoCallsPage,
     WhatsappProfilePage,
     InstanceSettings,
     EvolutionGoInstanceSettings,
@@ -310,6 +312,10 @@ export default {
           {
             key: 'evolution-go-instance',
             name: this.$t('INBOX_MGMT.TABS.INSTANCE'),
+          },
+          {
+            key: 'evolution-go-calls',
+            name: this.$t('INBOX_MGMT.TABS.CALLS'),
           },
         ];
       }
@@ -1646,6 +1652,12 @@ export default {
         </div>
         <div v-if="selectedTabKey === 'evolution-go-instance'">
           <EvolutionGoInstanceSettings :inbox="inbox" />
+        </div>
+        <div
+          v-if="selectedTabKey === 'evolution-go-calls'"
+          class="mx-6 max-w-4xl"
+        >
+          <EvolutionGoCallsPage :inbox="inbox" />
         </div>
         <div v-if="selectedTabKey === 'twilio-health'">
           <TwilioHealth

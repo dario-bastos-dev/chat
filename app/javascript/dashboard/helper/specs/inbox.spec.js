@@ -7,6 +7,9 @@ import {
   getInboxVoiceIcon,
   getInboxWarningIconClass,
   getVoiceCallIcon,
+  getVoiceCallProvider,
+  isEvolutionGoCallingEnabled,
+  isWhatsappVoiceProvider,
   searchInboxes,
 } from '../inbox';
 
@@ -296,6 +299,46 @@ describe('#Inbox Helpers', () => {
     it('falls back to the generic voice-call glyph for an unknown provider', () => {
       expect(getVoiceCallIcon('unknown')).toBe('i-woot-voice-call');
       expect(getVoiceCallIcon(undefined)).toBe('i-woot-voice-call');
+    });
+
+    it('returns the WhatsApp voice glyph for Evolution GO calls', () => {
+      expect(getVoiceCallIcon(VOICE_CALL_PROVIDERS.EVOLUTION_GO)).toBe(
+        'i-woot-whatsapp-voice'
+      );
+    });
+  });
+
+  describe('isEvolutionGoCallingEnabled', () => {
+    const evolutionGoInbox = {
+      channel_type: INBOX_TYPES.WHATSAPP,
+      evolution_go_calling_enabled: true,
+      voice_enabled: false,
+    };
+
+    it('reads the flag in both API and camelCase shapes', () => {
+      expect(isEvolutionGoCallingEnabled(evolutionGoInbox)).toBe(true);
+      expect(
+        isEvolutionGoCallingEnabled({ evolutionGoCallingEnabled: true })
+      ).toBe(true);
+      expect(
+        isEvolutionGoCallingEnabled({ evolution_go_calling_enabled: false })
+      ).toBe(false);
+      expect(isEvolutionGoCallingEnabled(null)).toBe(false);
+    });
+
+    // Badges, inbound ringing and the calls page key off getVoiceCallProvider.
+    it('does not turn the inbox into a voice inbox', () => {
+      expect(getVoiceCallProvider(evolutionGoInbox)).toBeNull();
+    });
+  });
+
+  describe('isWhatsappVoiceProvider', () => {
+    it('covers WhatsApp Cloud and Evolution GO, not Twilio', () => {
+      expect(isWhatsappVoiceProvider(VOICE_CALL_PROVIDERS.WHATSAPP)).toBe(true);
+      expect(isWhatsappVoiceProvider(VOICE_CALL_PROVIDERS.EVOLUTION_GO)).toBe(
+        true
+      );
+      expect(isWhatsappVoiceProvider(VOICE_CALL_PROVIDERS.TWILIO)).toBe(false);
     });
   });
 

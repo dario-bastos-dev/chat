@@ -79,6 +79,9 @@ module Redis::RedisKeys
   OPENAI_CONVERSATION_KEY = 'OPEN_AI_CONVERSATION_KEY::V1::%<event_name>s::%<conversation_id>d::%<updated_at>d'.freeze
   # Bridges a WhatsApp call `terminate` that overtook its `connect` so the later connect can finalize it.
   WHATSAPP_CALL_TERMINATE_TOMBSTONE = 'WHATSAPP_CALL_TERMINATE_TOMBSTONE::%<call_id>s'.freeze
+  EVOLUTION_GO_CALL_MUTEX ='EVOLUTION_GO_CALL_MUTEX::%<inbox_id>d::%<call_id>s'.freeze
+  # An Evolution GO call that ended before its offer was handled, so the late offer rings nobody
+  EVOLUTION_GO_CALL_TERMINATE_TOMBSTONE = 'EVOLUTION_GO_CALL_TERMINATE_TOMBSTONE::%<call_id>s'.freeze
 
   ## Sempahores / Locks
   # We don't want to process messages from the same sender concurrently to prevent creating double conversations

@@ -224,7 +224,7 @@ const stopRecorderAndUpload = async callId => {
 // request — navigator.sendBeacon can't set custom headers, so we rehydrate
 // the auth payload from the cw_d_session_info cookie that the dashboard sets
 // at login. Used by the page-close terminate path below.
-const getDeviseAuthHeaders = () => {
+export const getDeviseAuthHeaders = () => {
   try {
     const raw = Cookies.get('cw_d_session_info');
     if (!raw) return null;

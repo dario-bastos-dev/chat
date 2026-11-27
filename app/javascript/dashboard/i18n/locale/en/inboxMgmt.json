@@ -1949,6 +1949,12 @@
       "TIKTOK": "TikTok",
       "VOICE": "Voice"
     },
+    "EVOLUTION_GO_CALLS": {
+      "INBOUND": {
+        "LABEL": "Receive calls in the dashboard",
+        "DESCRIPTION": "Calls to this WhatsApp ring the conversation's agent, or the inbox agents who are online and take calls, who answer them in the browser. When turned off, calls ring only on the phone, as before. Group calls always ring only on the phone."
+      }
+    },
     "VOICE_CONFIGURATION": {
       "INBOUND": {
         "LABEL": "Allow incoming calls",

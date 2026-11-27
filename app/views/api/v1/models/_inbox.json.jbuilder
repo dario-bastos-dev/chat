@@ -206,6 +206,7 @@ end
 ## Voice attribute for WhatsApp Cloud (only embedded-signup channels surface true)
 if resource.channel_type == 'Channel::Whatsapp' && resource.channel.respond_to?(:voice_enabled?)
   json.voice_enabled resource.channel.voice_enabled?
+  json.evolution_go_calling_enabled resource.channel.evolution_go_calling_enabled?
   json.inbound_calls_enabled resource.channel.inbound_calls_enabled?
   json.recording_enabled resource.channel.try(:recording_enabled?)
   json.transcription_enabled resource.channel.try(:transcription_enabled?)

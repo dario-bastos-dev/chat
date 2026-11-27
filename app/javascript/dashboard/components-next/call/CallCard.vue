@@ -5,7 +5,7 @@ import {
   VOICE_CALL_DIRECTION,
   VOICE_CALL_STATUS,
 } from 'dashboard/components-next/message/constants';
-import { VOICE_CALL_PROVIDERS } from 'dashboard/helper/inbox';
+import { isWhatsappVoiceProvider } from 'dashboard/helper/inbox';
 import Avatar from 'dashboard/components-next/avatar/Avatar.vue';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
@@ -82,8 +82,8 @@ const isOutgoing = computed(
   () => props.state === VOICE_CALL_DIRECTION.OUTGOING
 );
 
-const isWhatsapp = computed(
-  () => props.call?.provider === VOICE_CALL_PROVIDERS.WHATSAPP
+const isWhatsapp = computed(() =>
+  isWhatsappVoiceProvider(props.call?.provider)
 );
 // A muted Twilio call plays hold music to the caller, who the agent still hears
 const isOnHold = computed(() => isOngoing.value && !!props.call?.onHold);

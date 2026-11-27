@@ -181,6 +181,18 @@ pt_BR:
         instance_not_configured: 'A instância do Evolution GO desta caixa de entrada não está configurada. Reconecte a caixa de entrada e tente novamente.'
         missing_number: 'O contato não tem um número de WhatsApp.'
         invalid_number: 'Número de WhatsApp inválido: %{number}. Use apenas dígitos, com DDI e DDD.'
+        calls:
+          not_connected: 'O WhatsApp desta caixa de entrada não está conectado. Conecte-o para fazer ligações.'
+          group_not_supported: 'Só é possível ligar para uma pessoa, não para um grupo.'
+          invalid_end_reason: 'Motivo de encerramento da ligação desconhecido.'
+          invalid_number: 'O Evolution GO não aceitou o número deste contato.'
+          not_on_whatsapp: 'Este contato não está no WhatsApp.'
+          too_many_invalid_numbers: 'Muitas ligações para números inválidos em pouco tempo. Aguarde alguns minutos e tente novamente.'
+          voip_disabled: 'As ligações estão desligadas no servidor do Evolution GO (CALL_VOIP_ENABLED).'
+          dial_failed: 'O Evolution GO não conseguiu fazer a ligação. Tente novamente em instantes.'
+          not_incoming: 'Só é possível atender ou recusar uma ligação recebida.'
+          answer_failed: 'O Evolution GO não conseguiu atender a ligação. Quem ligou pode ter desligado.'
+          reject_failed: 'O Evolution GO não conseguiu recusar a ligação. Tente novamente.'
       message_outside_messaging_window: 'A mensagem não foi enviada porque a janela de atendimento de 24 horas do WhatsApp foi encerrada e nenhum parâmetro de modelo foi fornecido. Envie uma mensagem de modelo aprovada.'
       authentication_template_requires_phone: 'Os modelos de autenticação exigem um número de telefone do WhatsApp e não podem ser enviados a um contato que tenha apenas BSUID.'
       template_category_required_for_bsuid: 'Não foi possível verificar a categoria do modelo para este contato que tem apenas BSUID.'
@@ -368,6 +380,7 @@ pt_BR:
       voice_call:
         twilio: 'Chamada de Voz'
         whatsapp: 'Chamada do WhatsApp'
+        evolution_go: 'Chamada do WhatsApp'
       delivery_status:
         error_code: 'Código de erro: %{error_code}'
     activity:

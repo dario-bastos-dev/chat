@@ -46,6 +46,20 @@ namespace :evolution_go do
     end
   end
 
+  # Instances connected before CALL joined SUBSCRIBED_EVENTS never send call webhooks, so received
+  # calls do not ring in the dashboard and call ends are not reported. EvoGO's /instance/connect
+  # only saves the webhook and the events of an instance that is already running; it does not
+  # reconnect it, so the number stays online.
+  desc 'Subscribe connected Evolution GO instances to the events Chatwoot uses (adds CALL)'
+  task subscribe_events: :environment do
+    Channel::Whatsapp.where(provider: 'evolution_go').find_each do |channel|
+      next unless channel.provider_config['connected'] == true
+
+      ok = channel.provider_service.start_connection
+      puts "#{ok ? 'ok    ' : 'FAILED'} channel #{channel.id} (inbox #{channel.inbox&.id}, #{channel.phone_number})"
+    end
+  end
+
   # Failed deletes, double creates and the health job's recreate path can each leave an instance
   # running on the Evolution GO server with no channel pointing at it. This only reports them:
   # deleting a live instance costs the customer a QR scan, so that stays a human decision.

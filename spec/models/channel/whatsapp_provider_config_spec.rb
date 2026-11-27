@@ -36,6 +36,43 @@ describe Channel::Whatsapp do
 
       expect(channel.reload.provider_config['business_name']).to eq('Acme')
     end
+
+    # The dashboard shows the call button from its cached inbox list.
+    it 'refreshes the cached inbox list when the connection flips' do
+      allow(channel.inbox).to receive(:update_account_cache)
+
+      channel.merge_provider_config!('connected' => false, 'connection_status' => 'close')
+
+      expect(channel.inbox).to have_received(:update_account_cache).once
+    end
+
+    it 'leaves the cached inbox list alone when the connection stays the same' do
+      allow(channel.inbox).to receive(:update_account_cache)
+
+      channel.merge_provider_config!('connected' => true, 'connection_status' => 'open')
+      channel.merge_provider_config!('business_name' => 'Acme')
+
+      expect(channel.inbox).not_to have_received(:update_account_cache)
+    end
+  end
+
+  describe '#evolution_go_calling_enabled?' do
+    it 'is on for a connected Evolution GO instance' do
+      expect(channel.evolution_go_calling_enabled?).to be true
+    end
+
+    it 'is off while the instance is disconnected' do
+      channel.merge_provider_config!('connected' => false)
+
+      expect(channel.evolution_go_calling_enabled?).to be false
+    end
+
+    it 'is off for other WhatsApp providers' do
+      cloud = create(:channel_whatsapp, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+      cloud.merge_provider_config!('connected' => true)
+
+      expect(cloud.evolution_go_calling_enabled?).to be false
+    end
   end
 
   describe 'provider_config protection on update' do

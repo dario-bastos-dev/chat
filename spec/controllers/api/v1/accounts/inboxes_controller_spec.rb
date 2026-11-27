@@ -421,6 +421,24 @@ RSpec.describe 'Inboxes API', type: :request do
     end
   end
 
+  describe 'GET /api/v1/accounts/{account.id}/inboxes/{inbox.id} for an Evolution GO inbox' do
+    let(:channel) do
+      create(:channel_whatsapp, account: account, provider: 'evolution_go',
+                                provider_config: { 'instance_token' => 'instance-token', 'instance_id' => 'instance-id',
+                                                   'connected' => true },
+                                sync_templates: false, validate_provider_config: false,
+                                provider_instance_callbacks: false)
+    end
+
+    # The dashboard shows the call button from this flag.
+    it 'reports that a connected instance can place calls' do
+      get "/api/v1/accounts/#{account.id}/inboxes/#{channel.inbox.id}", headers: admin.create_new_auth_token
+
+      expect(response.parsed_body['evolution_go_calling_enabled']).to be(true)
+      expect(response.parsed_body['voice_enabled']).to be(false)
+    end
+  end
+
   describe 'GET /api/v1/accounts/{account.id}/inboxes/{inbox.id}/assignable_agents' do
     let(:inbox) { create(:inbox, account: account) }
 

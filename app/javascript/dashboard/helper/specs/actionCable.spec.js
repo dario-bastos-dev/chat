@@ -37,6 +37,15 @@ vi.mock('dashboard/composables/useWhatsappCallSession', () => ({
   isLocalWhatsappCall: vi.fn(() => false),
 }));
 
+const { mockIsLocalEvolutionGoCall } = vi.hoisted(() => ({
+  mockIsLocalEvolutionGoCall: vi.fn(() => false),
+}));
+
+vi.mock('dashboard/composables/useEvolutionGoCallSession', () => ({
+  handleEvolutionGoRemoteEnd: vi.fn(),
+  isLocalEvolutionGoCall: mockIsLocalEvolutionGoCall,
+}));
+
 global.chatwootConfig = {
   websocketURL: 'wss://test.chatwoot.com',
 };
@@ -131,6 +140,59 @@ describe('ActionCableConnector - Copilot Tests', () => {
 
       expect(mockCallsStore.setCallActive).toHaveBeenCalledWith('wacid-1');
       expect(mockArmOutboundRecorder).toHaveBeenCalled();
+    });
+  });
+
+  describe('evolution go voice call events', () => {
+    beforeEach(() => {
+      mockCallsStore.calls = [];
+    });
+
+    it('rings a received Evolution GO call for an online agent', () => {
+      store.$store.getters.getCurrentUserReceivesCalls = true;
+
+      actionCable.onVoiceCallIncoming({
+        provider: 'evolution_go',
+        call_id: 'CALL1',
+        id: 10,
+        conversation_id: 20,
+        inbox_id: 30,
+        recording_enabled: true,
+        caller: { name: 'Cliente' },
+      });
+
+      expect(mockCallsStore.addCall).toHaveBeenCalledWith(
+        expect.objectContaining({
+          callSid: 'CALL1',
+          callId: 10,
+          conversationId: 20,
+          inboxId: 30,
+          provider: 'evolution_go',
+          callDirection: 'inbound',
+        })
+      );
+    });
+
+    it('drops the ringing card once another tab or agent takes the call', () => {
+      actionCable.onVoiceCallAccepted({
+        provider: 'evolution_go',
+        call_id: 'CALL1',
+        id: 10,
+      });
+
+      expect(mockCallsStore.removeCall).toHaveBeenCalledWith('CALL1');
+    });
+
+    it('keeps the call this tab is answering', () => {
+      mockIsLocalEvolutionGoCall.mockReturnValue(true);
+
+      actionCable.onVoiceCallAccepted({
+        provider: 'evolution_go',
+        call_id: 'CALL1',
+        id: 10,
+      });
+
+      expect(mockCallsStore.removeCall).not.toHaveBeenCalled();
     });
   });
 

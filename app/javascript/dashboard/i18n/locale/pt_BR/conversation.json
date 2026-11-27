@@ -273,6 +273,8 @@
       "SNOOZED_UNTIL_NEXT_REPLY": "Adiado até a próxima resposta",
       "WHATSAPP_CALL": "Iniciar chamada no WhatsApp",
       "WHATSAPP_CALL_FAILED": "Não foi possível iniciar a chamada no WhatsApp.",
+      "EVOLUTION_GO_CALL_MIC_DENIED": "Permita o acesso ao microfone no navegador para fazer ligações.",
+      "EVOLUTION_GO_CALL_STREAM_FAILED": "Não foi possível conectar o áudio da ligação. Verifique se o servidor do Evolution GO está acessível pelo seu navegador.",
       "VOICE_CALL": "Iniciar chamada",
       "VOICE_CALL_FAILED": "Não foi possível iniciar a chamada.",
       "WHATSAPP_CALL_PERMISSION_REQUESTED": "Solicitação de permissão de chamada enviada ao contato. Tente novamente após a aceitação.",

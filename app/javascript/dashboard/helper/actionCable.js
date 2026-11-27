@@ -11,12 +11,30 @@ import {
   handleWhatsappRemoteEnd,
   isLocalWhatsappCall,
 } from 'dashboard/composables/useWhatsappCallSession';
-import { VOICE_CALL_PROVIDERS } from 'dashboard/helper/inbox';
+import {
+  handleEvolutionGoRemoteEnd,
+  isLocalEvolutionGoCall,
+} from 'dashboard/composables/useEvolutionGoCallSession';
+import {
+  VOICE_CALL_PROVIDERS,
+  isWhatsappVoiceProvider,
+} from 'dashboard/helper/inbox';
 import { markCallDismissed, isLocalCall } from 'dashboard/helper/voice';
 import { VOICE_CALL_DIRECTION } from 'dashboard/components-next/message/constants';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
 
 const { isImpersonating } = useImpersonation();
+
+// Each provider marks the call this tab runs as soon as it starts accepting it.
+const isCallOwnedByThisTab = data => {
+  if (data.provider === VOICE_CALL_PROVIDERS.WHATSAPP) {
+    return isLocalWhatsappCall(data.id);
+  }
+  if (data.provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO) {
+    return isLocalEvolutionGoCall(data.id);
+  }
+  return isLocalCall(data.call_id);
+};
 const UNREAD_COUNTS_REFETCH_THROTTLE_MS = 5000;
 const HANDOFF_ALERT_WINDOW_MS = 2500;
 const FILTERED_UNREAD_COUNTS_REFRESH_RETRY_MS = 30000;
@@ -471,7 +489,7 @@ class ActionCableConnector extends BaseActionCableConnector {
   // delivered after this (synchronous) broadcast, which would otherwise
   // re-add the call as ringing once it finally arrives.
   onVoiceCallIncoming = data => {
-    if (data?.provider !== VOICE_CALL_PROVIDERS.WHATSAPP) return;
+    if (!isWhatsappVoiceProvider(data?.provider)) return;
     // Defense in depth: the server already filters to online agent streams that
     // take calls, but if anything ever broadcasts to a broader stream (e.g.
     // account-wide), an agent who is not online or has turned calls off
@@ -484,7 +502,7 @@ class ActionCableConnector extends BaseActionCableConnector {
       conversationId: data.conversation_id,
       inboxId: data.inbox_id,
       callDirection: VOICE_CALL_DIRECTION.INBOUND,
-      provider: VOICE_CALL_PROVIDERS.WHATSAPP,
+      provider: data.provider,
       sdpOffer: data.sdp_offer,
       iceServers: data.ice_servers,
       recordingEnabled: data.recording_enabled !== false,
@@ -507,11 +525,7 @@ class ActionCableConnector extends BaseActionCableConnector {
   onVoiceCallAccepted = data => {
     if (!data?.provider) return;
     markCallDismissed(data.call_id);
-    const isLocal =
-      data.provider === VOICE_CALL_PROVIDERS.WHATSAPP
-        ? isLocalWhatsappCall(data.id)
-        : isLocalCall(data.call_id);
-    if (isLocal) return;
+    if (isCallOwnedByThisTab(data)) return;
     useCallsStore().removeCall(data.call_id);
   };
 
@@ -544,7 +558,10 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onScheduledMessageDeleted = data => {
-    this.app.$store.commit('scheduledMessages/DELETE_SCHEDULED_MESSAGE', data.id);
+    this.app.$store.commit(
+      'scheduledMessages/DELETE_SCHEDULED_MESSAGE',
+      data.id
+    );
   };
 
   // O Kanban recarrega o board ao receber isto. Nao aplicamos o payload
@@ -567,6 +584,7 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.app.$store.commit('campaigns/DELETE_CAMPAIGN', data.id);
   };
 
+  // eslint-disable-next-line class-methods-use-this
   onVoiceCallEnded = async data => {
     if (!Object.values(VOICE_CALL_PROVIDERS).includes(data?.provider)) return;
     // A still-queued ringing message.created (see onVoiceCallAccepted) must not
@@ -588,6 +606,18 @@ class ActionCableConnector extends BaseActionCableConnector {
       // wipe the recorder chunks before they reach the server.
       try {
         await handleWhatsappRemoteEnd(data.id);
+      } catch (_) {
+        /* noop */
+      }
+    }
+    // Same for Evolution GO: this tab's session uploads its recording and
+    // closes the stream before the store entry goes.
+    if (
+      data.provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO &&
+      isLocalEvolutionGoCall(data.id)
+    ) {
+      try {
+        await handleEvolutionGoRemoteEnd();
       } catch (_) {
         /* noop */
       }

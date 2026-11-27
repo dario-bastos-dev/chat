@@ -1,6 +1,10 @@
 import TwilioVoiceClient from 'dashboard/api/channel/voice/twilioVoiceClient';
 import { cleanupWhatsappSession } from 'dashboard/composables/useWhatsappCallSession';
-import { VOICE_CALL_PROVIDERS } from 'dashboard/helper/inbox';
+import { cleanupEvolutionGoSession } from 'dashboard/composables/useEvolutionGoCallSession';
+import {
+  VOICE_CALL_PROVIDERS,
+  isWhatsappVoiceProvider,
+} from 'dashboard/helper/inbox';
 import { VOICE_CALL_STATUS } from 'dashboard/components-next/message/constants';
 import { TERMINAL_STATUSES } from 'dashboard/helper/voice';
 import { defineStore } from 'pinia';
@@ -8,6 +12,8 @@ import { defineStore } from 'pinia';
 const teardownByProvider = call => {
   if (call?.provider === VOICE_CALL_PROVIDERS.WHATSAPP) {
     cleanupWhatsappSession();
+  } else if (call?.provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO) {
+    cleanupEvolutionGoSession();
   } else {
     TwilioVoiceClient.endClientCall();
   }
@@ -47,7 +53,7 @@ export const useCallsStore = defineStore('calls', {
 
       // WhatsApp recordings live in the in-memory recorder until voice_call.ended
       // uploads them; tearing down here would race-wipe those chunks.
-      if (call?.provider === 'whatsapp') {
+      if (isWhatsappVoiceProvider(call?.provider)) {
         this.calls = this.calls.filter(c => c.callSid !== callSid);
         return;
       }

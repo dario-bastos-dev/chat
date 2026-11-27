@@ -4,8 +4,9 @@ class Webhooks::EvolutionGoController < ActionController::API
   wrap_parameters false
 
   # Events that write into a conversation. Everything else EvoGO sends is connection
-  # lifecycle, which has to reach the job even on an inactive channel.
-  INGESTION_EVENTS = %w[Message Receipt].freeze
+  # lifecycle, or the end of a call already in the dashboard, which has to reach the job even on
+  # an inactive channel.
+  INGESTION_EVENTS = %w[Message Receipt CallOffer].freeze
 
   def process_payload
     payload = extract_payload
