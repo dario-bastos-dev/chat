@@ -103,6 +103,11 @@ en:
       cannot_revoke_current: You cannot revoke the current session.
 
   errors:
+    message_edit:
+      blank_content: 'The edited message cannot be empty.'
+      not_editable: 'Only text messages sent to WhatsApp through Evolution GO can be edited.'
+      window_expired: 'WhatsApp only allows editing a message within 15 minutes of sending it.'
+      provider_failed: 'WhatsApp did not accept the edit. Check the inbox connection and try again.'
     bandwidth:
       token_request_failed: "Unable to reach Bandwidth authentication. Please try again later."
       invalid_configuration: 'Provide a valid Bandwidth account ID, application ID, client ID, and client secret.'
@@ -455,7 +460,6 @@ en:
       instagram_shared_story_content: 'Shared story'
       instagram_shared_post_content: 'Shared post'
       deleted: This message was deleted
-      edited_suffix: "\n\n_(Edited)_"
       whatsapp:
         list_button_label: 'Choose an item'
         call_permission_request_body: 'We would like to call you regarding your conversation.'

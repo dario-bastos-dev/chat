@@ -173,6 +173,13 @@ class Conversation < ApplicationRecord
     additional_attributes&.dig('origin_group').present?
   end
 
+  # The contact_inbox source_id is the address WhatsApp actually uses for this chat, and it is the
+  # only one that always exists: a group has no phone number, and neither does a contact known so
+  # far only by its LID.
+  def whatsapp_chat_id
+    contact_inbox&.source_id.presence || contact.phone_number
+  end
+
   # Be aware: The precision of created_at and last_activity_at may differ from Ruby's Time precision.
   # Our DB column (see schema) stores timestamps with second-level precision (no microseconds), so
   # if you assign a Ruby Time with microseconds, the DB will truncate it. This may cause subtle differences

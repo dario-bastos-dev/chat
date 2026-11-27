@@ -417,6 +417,25 @@ describe Whatsapp::Providers::EvolutionGoService do
     end
   end
 
+  describe '#edit_message' do
+    it 'sends the new text for the original message id' do
+      stub_request(:post, 'https://evogo.test/message/edit').to_return(status: 200, body: { message: 'success' }.to_json)
+
+      expect(service.edit_message('5511988887777', 'wamid-1', 'novo texto')).to be true
+      expect(WebMock).to(
+        have_requested(:post, 'https://evogo.test/message/edit')
+          .with(body: { chat: '5511988887777@s.whatsapp.net', messageId: 'wamid-1', message: 'novo texto' }.to_json,
+                headers: { 'apikey' => 'instance-token' })
+      )
+    end
+
+    it 'reports a refused edit' do
+      stub_request(:post, 'https://evogo.test/message/edit').to_return(status: 400, body: { error: 'too late' }.to_json)
+
+      expect(service.edit_message('5511988887777', 'wamid-1', 'novo texto')).to be false
+    end
+  end
+
   describe '#get_connection_status' do
     def stub_status(connected:, logged_in:)
       stub_request(:get, 'https://evogo.test/instance/status')

@@ -112,6 +112,7 @@ class Message < ApplicationRecord
   # [:external_error : Can specify if the message creation failed due to an error at external API
   # [:data] : Used for structured content types such as voice_call
   # [:history_sync] : Marks a message backfilled from WhatsApp coexistence history, so live-traffic callbacks are skipped
+  # [:edit_history] : Texts the message held before each edit, oldest first, with the time each was replaced
   store :content_attributes, accessors: [:submitted_email, :items, :submitted_values, :email, :in_reply_to, :deleted,
                                          :external_created_at, :story_sender, :story_id, :external_error,
                                          :translations, :translation_failed, :translation_provider, :source_language,
@@ -215,6 +216,13 @@ class Message < ApplicationRecord
     }
     data[:attachments] = attachments.map(&:push_event_data) if attachments.present?
     data
+  end
+
+  # Keeps the replaced text in edit_history so an edit never loses what the contact first read.
+  # A translation of the old text would no longer match, so it is dropped.
+  def apply_edit!(new_content)
+    history = Array(content_attributes['edit_history']) + [{ 'content' => content, 'edited_at' => Time.current.iso8601 }]
+    update!(content: new_content, content_attributes: content_attributes.except('translations').merge('edit_history' => history))
   end
 
   # Method to get content with survey URL for outgoing channel delivery

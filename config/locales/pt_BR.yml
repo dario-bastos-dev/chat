@@ -77,6 +77,11 @@ pt_BR:
     sessions:
       cannot_revoke_current: Você não pode revogar a sessão atual.
   errors:
+    message_edit:
+      blank_content: 'A mensagem editada não pode ficar vazia.'
+      not_editable: 'Só é possível editar mensagens de texto enviadas ao WhatsApp pelo Evolution GO.'
+      window_expired: 'O WhatsApp só permite editar uma mensagem até 15 minutos depois do envio.'
+      provider_failed: 'O WhatsApp não aceitou a edição. Verifique a conexão da caixa de entrada e tente novamente.'
     notification_subscription:
       voip_attributes_required: Uma assinatura push VoIP precisa de um device_id e um push_token
     account:
@@ -368,7 +373,6 @@ pt_BR:
       instagram_shared_story_content: 'Story compartilhado'
       instagram_shared_post_content: 'Post compartilhado'
       deleted: Esta mensagem foi excluída
-      edited_suffix: "\n\n_(Editada)_"
       whatsapp:
         list_button_label: 'Escolha um item'
         call_permission_request_body: 'Gostaríamos de ligar para você em relação à sua conversa.'

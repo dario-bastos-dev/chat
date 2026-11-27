@@ -11,7 +11,7 @@ import { useRoute } from 'vue-router';
 import { LocalStorage } from 'shared/helpers/localStorage';
 import { ACCOUNT_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
 import { LOCAL_STORAGE_KEYS } from 'dashboard/constants/localStorage';
-import { getInboxIconByType } from 'dashboard/helper/inbox';
+import { getInboxIconByType, INBOX_TYPES } from 'dashboard/helper/inbox';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
 import {
   MESSAGE_TYPES,
@@ -21,6 +21,7 @@ import {
   ORIENTATION,
   MESSAGE_STATUS,
   CONTENT_TYPES,
+  EDIT_WINDOW_IN_SECONDS,
 } from './constants';
 
 import Avatar from 'next/avatar/Avatar.vue';
@@ -130,7 +131,7 @@ const props = defineProps({
     validator: value => Object.values(CONTENT_TYPES).includes(value),
   },
   conversationId: { type: Number, required: true },
-  createdAt: { type: Number, required: true }, // eslint-disable-line vue/no-unused-properties
+  createdAt: { type: Number, required: true },
   currentUserId: { type: Number, required: true }, // eslint-disable-line vue/no-unused-properties
   groupWithNext: { type: Boolean, default: false },
   inboxId: { type: Number, default: null }, // eslint-disable-line vue/no-unused-properties
@@ -142,7 +143,7 @@ const props = defineProps({
   sender: { type: Object, default: null },
   senderId: { type: Number, default: null },
   senderType: { type: String, default: null },
-  sourceId: { type: String, default: '' }, // eslint-disable-line vue/no-unused-properties
+  sourceId: { type: String, default: '' },
 });
 
 const emit = defineEmits(['retry']);
@@ -150,6 +151,9 @@ const emit = defineEmits(['retry']);
 const contextMenuPosition = ref({});
 const showBackgroundHighlight = ref(false);
 const showContextMenu = ref(false);
+// Read when the menu opens: the edit window closes with time, which a computed alone would not notice.
+const nowInSeconds = () => Math.floor(Date.now() / 1000);
+const contextMenuOpenedAt = ref(nowInSeconds());
 const showForwardEmail = ref(false);
 const forwardEmailPosition = ref({});
 const { t } = useI18n();
@@ -419,8 +423,39 @@ const payloadForContextMenu = computed(() => {
     id: props.id,
     content_attributes: props.contentAttributes,
     content: displayedContent.value,
+    original_content: props.content,
     conversation_id: props.conversationId,
   };
+});
+
+const isEvolutionGoInbox = computed(
+  () =>
+    inbox.value.channel_type === INBOX_TYPES.WHATSAPP &&
+    inbox.value.provider === 'evolution_go'
+);
+
+// Mirrors Messages::EditService: only a delivered plain text sent through Evolution GO, while
+// WhatsApp still accepts edits.
+const canEditMessage = computed(() => {
+  const hasAttachments = !!(props.attachments && props.attachments.length > 0);
+  const isFailedOrProcessing =
+    props.status === MESSAGE_STATUS.FAILED ||
+    props.status === MESSAGE_STATUS.PROGRESS;
+  const isWithinEditWindow =
+    contextMenuOpenedAt.value - props.createdAt < EDIT_WINDOW_IN_SECONDS;
+
+  return (
+    isEvolutionGoInbox.value &&
+    props.messageType === MESSAGE_TYPES.OUTGOING &&
+    !props.private &&
+    props.contentType === CONTENT_TYPES.TEXT &&
+    !!props.content &&
+    !hasAttachments &&
+    !!props.sourceId &&
+    !isFailedOrProcessing &&
+    !isMessageDeleted.value &&
+    isWithinEditWindow
+  );
 });
 
 const contextMenuEnabledOptions = computed(() => {
@@ -434,6 +469,7 @@ const contextMenuEnabledOptions = computed(() => {
 
   return {
     copy: hasText,
+    edit: canEditMessage.value,
     delete:
       (hasText || hasAttachments) &&
       !isFailedOrProcessing &&
@@ -501,6 +537,7 @@ function openContextMenu(e) {
     x: e.pageX || e.clientX,
     y: e.pageY || e.clientY,
   };
+  contextMenuOpenedAt.value = nowInSeconds();
   showContextMenu.value = true;
 }
 

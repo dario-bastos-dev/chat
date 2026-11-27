@@ -505,8 +505,13 @@
       "REMOVE": "Remove",
       "ASSIGN": "Assign"
     },
+    "EDITED": {
+      "LABEL": "Edited",
+      "TOOLTIP": "Before editing: {content}"
+    },
     "CONTEXT_MENU": {
       "COPY": "Copy",
+      "EDIT": "Edit",
       "REPLY_TO": "Reply to this message",
       "FORWARD_EMAIL": "Forward email",
       "DELETE": "Delete",
@@ -519,6 +524,13 @@
         "MESSAGE": "You cannot undo this action",
         "DELETE": "Delete",
         "CANCEL": "Cancel"
+      },
+      "EDIT_MESSAGE": {
+        "TITLE": "Edit message",
+        "DESCRIPTION": "The contact sees the new text on WhatsApp. Editing is only possible within 15 minutes of sending.",
+        "SUBMIT": "Save",
+        "SUCCESS": "Message edited",
+        "ERROR": "Could not edit this message. Please try again."
       },
       "REPORT_MESSAGE": {
         "LABEL": "Report message",

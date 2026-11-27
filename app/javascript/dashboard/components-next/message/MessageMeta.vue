@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { messageTimestamp } from 'shared/helpers/timeHelper';
 import { useExactTimestamp } from 'shared/composables/useExactTimestamp';
 
@@ -11,6 +12,7 @@ import { useMessageContext } from './provider.js';
 import { MESSAGE_STATUS, MESSAGE_TYPES } from './constants';
 
 const exactTimestamp = useExactTimestamp();
+const { t } = useI18n();
 
 const {
   isAFacebookInbox,
@@ -40,6 +42,13 @@ const readableTime = computed(() =>
 );
 
 const exactTime = computed(() => exactTimestamp(createdAt.value));
+
+const editHistory = computed(() => contentAttributes.value?.editHistory || []);
+
+const previousContent = computed(() => {
+  const lastEdit = editHistory.value[editHistory.value.length - 1];
+  return lastEdit?.content || '';
+});
 
 const showStatusIndicator = computed(() => {
   if (isPrivate.value) return false;
@@ -149,6 +158,16 @@ const statusToShow = computed(() => {
         {{ readableTime }}
       </time>
     </div>
+    <span
+      v-if="editHistory.length"
+      v-tooltip.top="{
+        content: t('CONVERSATION.EDITED.TOOLTIP', { content: previousContent }),
+        delay: { show: 500, hide: 0 },
+      }"
+      class="italic"
+    >
+      {{ t('CONVERSATION.EDITED.LABEL') }}
+    </span>
     <Icon v-if="isPrivate" icon="i-lucide-lock-keyhole" class="size-3" />
     <MessageStatus v-if="showStatusIndicator" :status="statusToShow" />
   </div>

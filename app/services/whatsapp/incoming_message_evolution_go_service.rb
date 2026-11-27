@@ -371,8 +371,11 @@ class Whatsapp::IncomingMessageEvolutionGoService
     # let one channel rewrite another account's message.
     message = inbox.messages.find_by(source_id: original_id)
     return if message.nil?
+    # An edit made from the dashboard comes back as a fromMe echo carrying the text already stored,
+    # or its WhatsApp-rendered form, and must not stack a second entry in the history.
+    return if [message.content, message.outgoing_content].include?(edited_text)
 
-    message.update!(content: "#{edited_text}#{I18n.t('conversations.messages.edited_suffix')}")
+    message.apply_edit!(edited_text)
     Rails.logger.info "[EVOLUTION_GO MSG] Updated message #{message.id} (edited)"
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION_GO MSG] Edit handling error: #{e.message}"

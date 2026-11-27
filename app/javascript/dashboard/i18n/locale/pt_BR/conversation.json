@@ -494,8 +494,13 @@
       "REMOVE": "Excluir",
       "ASSIGN": "Atribuir"
     },
+    "EDITED": {
+      "LABEL": "Editada",
+      "TOOLTIP": "Antes da edição: {content}"
+    },
     "CONTEXT_MENU": {
       "COPY": "Copiar",
+      "EDIT": "Editar",
       "REPLY_TO": "Responder mensagem",
       "FORWARD_EMAIL": "Encaminhar e-mail",
       "DELETE": "Excluir",
@@ -508,6 +513,13 @@
         "MESSAGE": "Você não pode desfazer essa ação",
         "DELETE": "Excluir",
         "CANCEL": "Cancelar"
+      },
+      "EDIT_MESSAGE": {
+        "TITLE": "Editar mensagem",
+        "DESCRIPTION": "O contato vê o novo texto no WhatsApp. Só é possível editar até 15 minutos depois do envio.",
+        "SUBMIT": "Salvar",
+        "SUCCESS": "Mensagem editada",
+        "ERROR": "Não foi possível editar esta mensagem. Tente novamente."
       },
       "REPORT_MESSAGE": {
         "LABEL": "Reportar mensagem",
