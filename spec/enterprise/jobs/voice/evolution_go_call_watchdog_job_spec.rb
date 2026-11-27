@@ -56,6 +56,13 @@ RSpec.describe Voice::EvolutionGoCallWatchdogJob do
     expect(call.reload.status).to eq('in_progress')
   end
 
+  it 'closes a call at once when VoIP is off on the server, which cannot hold one' do
+    stub_request(:get, 'https://evogo.test/call/active').to_return(status: 501, body: '{}')
+
+    expect { described_class.perform_now(call.id) }.not_to have_enqueued_job(described_class)
+    expect(call.reload).to have_attributes(status: 'completed', end_reason: 'call_lost')
+  end
+
   it 'gives up on a call EvoGO could not be asked about for hours' do
     stub_active_calls([], status: 500)
     call.update!(created_at: 7.hours.ago)

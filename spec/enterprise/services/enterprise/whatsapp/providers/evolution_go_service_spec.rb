@@ -94,9 +94,53 @@ RSpec.describe Whatsapp::Providers::EvolutionGoService do
     end
 
     it 'returns nil when EvoGO cannot be asked' do
-      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 501, body: '{}')
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 500, body: '{}')
 
       expect(service.active_call_ids).to be_nil
+    end
+
+    # With CALL_VOIP_ENABLED off EvoGO only sees calls; it cannot hold one.
+    it 'holds no calls when VoIP is off on the server' do
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 501, body: '{}')
+
+      expect(service.active_call_ids).to eq([])
+    end
+  end
+
+  describe '#voip_enabled?' do
+    it 'is on when EvoGO lists its calls' do
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 200, body: { calls: [] }.to_json)
+
+      expect(service.voip_enabled?).to be true
+    end
+
+    it 'is off when EvoGO answers that VoIP is off' do
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 501, body: '{}')
+
+      expect(service.voip_enabled?).to be false
+    end
+
+    it 'is unknown when EvoGO cannot be asked' do
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 500, body: '{}')
+
+      expect(service.voip_enabled?).to be_nil
+    end
+
+    # Every received call asks, and the setting only changes when the EvoGO server restarts.
+    it 'asks EvoGO once for a while' do
+      active = stub_request(:get, 'https://evogo.test/call/active').to_return(status: 501, body: '{}')
+
+      2.times { service.voip_enabled? }
+
+      expect(active).to have_been_requested.once
+    end
+
+    it 'asks again after a failure to know' do
+      active = stub_request(:get, 'https://evogo.test/call/active').to_return(status: 500, body: '{}')
+
+      2.times { service.voip_enabled? }
+
+      expect(active).to have_been_requested.twice
     end
   end
 

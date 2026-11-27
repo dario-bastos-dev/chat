@@ -29,12 +29,8 @@ class Voice::EvolutionGoIncomingCallService
     @call ||= Call.evolution_go.find_by(inbox_id: inbox.id, provider_call_id: call_id)
   end
 
-  # EvoGO only answers one person, so a group call keeps ringing on the phone alone. With inbound
-  # calls turned off for the inbox the phone rings as it did before, nothing is declined.
-  # A retried offer finds the call it already rang for.
   def ring
-    return if data['GroupJID'].present? || !inbox.channel.inbound_calls_enabled?
-    return if call.present? || terminated_before_offer?
+    return unless ringable?
 
     identity = Voice::EvolutionGoCallerIdentity.new(inbox: inbox, data: data)
     created = Voice::InboundCallBuilder.perform!(
@@ -45,6 +41,18 @@ class Voice::EvolutionGoIncomingCallService
     mark_conversation_ringing(created)
     broadcast_incoming(created)
     Voice::EvolutionGoCallWatchdogJob.set(wait: Voice::EvolutionGoCallWatchdogJob::CHECK_INTERVAL).perform_later(created.id)
+  end
+
+  # Calls only ring in the dashboard when an agent could take them, otherwise the phone keeps them
+  # as before and nothing is declined: EvoGO answers one person, so not a group call; the inbox may
+  # have inbound calls off; and a server without VoIP sends the offer but cannot answer it, where
+  # an agent's failed answer would even decline the caller. Unknown VoIP still rings.
+  # A retried offer finds the call it already rang for.
+  def ringable?
+    return false if data['GroupJID'].present? || !inbox.channel.inbound_calls_enabled?
+    return false if call.present? || terminated_before_offer?
+
+    inbox.channel.provider_service.voip_enabled? != false
   end
 
   # Only an outbound pickup: a received call is answered by an agent, through

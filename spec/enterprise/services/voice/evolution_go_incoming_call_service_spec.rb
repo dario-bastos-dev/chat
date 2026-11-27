@@ -21,6 +21,10 @@ RSpec.describe Voice::EvolutionGoIncomingCallService do
   end
 
   before do
+    create(:installation_config, name: 'EVOLUTIONGO_API_URL', value: 'https://evogo.test')
+    create(:installation_config, name: 'EVOLUTIONGO_API_TOKEN', value: 'global-token')
+    GlobalConfig.clear_cache
+    stub_request(:get, 'https://evogo.test/call/active').to_return(status: 200, body: { calls: [] }.to_json)
     create(:inbox_member, user: agent, inbox: inbox)
     agent.account_users.find_by(account: account).update!(availability: :online)
     allow(ActionCable.server).to receive(:broadcast)
@@ -101,6 +105,25 @@ RSpec.describe Voice::EvolutionGoIncomingCallService do
       handle('CallOffer', offer)
 
       expect(incoming_call).to be_nil
+    end
+
+    # Without CALL_VOIP_ENABLED EvoGO still sends the CALL webhooks, but nobody could answer in the
+    # dashboard, and an agent's failed answer would decline the caller.
+    it 'leaves calls to the phone when VoIP is off on the EvoGO server' do
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 501, body: '{}')
+
+      handle('CallOffer', offer)
+
+      expect(incoming_call).to be_nil
+      expect(ActionCable.server).not_to have_received(:broadcast).with(agent.pubsub_token, anything)
+    end
+
+    it 'still rings when EvoGO could not say whether VoIP is on' do
+      stub_request(:get, 'https://evogo.test/call/active').to_return(status: 500, body: '{}')
+
+      handle('CallOffer', offer)
+
+      expect(incoming_call).to be_present
     end
 
     it 'watches the call in case its end never arrives' do

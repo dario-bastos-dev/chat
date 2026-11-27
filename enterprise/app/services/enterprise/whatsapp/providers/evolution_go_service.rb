@@ -5,6 +5,9 @@ module Enterprise::Whatsapp::Providers::EvolutionGoService
   # EvoGO accepts stream tokens of up to 10 minutes; the browser opens the stream right after the
   # dial, so a short one leaves little use in a leaked URL.
   STREAM_TOKEN_TTL = 2.minutes
+  VOIP_STATUS_TTL = 5.minutes
+  # EvoGO's answer to a call route while CALL_VOIP_ENABLED is off
+  VOIP_DISABLED_STATUS = 501
 
   # Returns the raw response so the caller can tell EvoGO's refusals apart (501 VoIP off,
   # 422 not on WhatsApp, 429 invalid-number breaker) and say why to the agent.
@@ -44,15 +47,32 @@ module Enterprise::Whatsapp::Providers::EvolutionGoService
     false
   end
 
-  # Ids of the calls EvoGO holds in memory, or nil when it could not be asked.
+  # Ids of the calls EvoGO holds in memory, or nil when it could not be asked. With VoIP off on
+  # the server it holds none: it only sees calls, it cannot keep one.
   def active_call_ids
-    response = evolution_request(:get, "#{api_base_url}/call/active", headers: instance_headers, timeout: 15)
+    response = active_calls_response
+    return [] if voip_disabled_response?(response)
+
     unless response.success?
       Rails.logger.error "[EVOLUTION_GO CALL] Active calls failed: #{response.code} - #{response.body}"
       return nil
     end
 
     Array(response.parsed_response['calls']).pluck('callId')
+  end
+
+  # Whether the EvoGO server takes calls (CALL_VOIP_ENABLED): true, false, or nil when it could not
+  # be asked. Without VoIP the CALL webhooks still arrive, but nothing can answer them. Every
+  # received call asks, and the setting only changes with a server restart, so a known answer is
+  # kept for a while; an unknown one is asked again next time.
+  def voip_enabled?
+    key = format(Redis::Alfred::EVOLUTION_GO_VOIP_ENABLED, instance_id: instance_id)
+    cached = Redis::Alfred.get(key)
+    return cached == 'true' if cached.present?
+
+    enabled = fetch_voip_status
+    Redis::Alfred.setex(key, enabled.to_s, VOIP_STATUS_TTL.to_i) unless enabled.nil?
+    enabled
   end
 
   # The stream token is EvoGO's per-call HMAC of the instance token, so the browser gets access
@@ -65,6 +85,22 @@ module Enterprise::Whatsapp::Providers::EvolutionGoService
   end
 
   private
+
+  def active_calls_response
+    evolution_request(:get, "#{api_base_url}/call/active", headers: instance_headers, timeout: 15)
+  end
+
+  def voip_disabled_response?(response)
+    response.code == VOIP_DISABLED_STATUS
+  end
+
+  def fetch_voip_status
+    response = active_calls_response
+    return false if voip_disabled_response?(response)
+    return true if response.success?
+
+    nil
+  end
 
   def call_action(action, call_id:, call_creator: nil)
     response = evolution_request(
