@@ -12,11 +12,9 @@ const getters = {
   'campaigns/getUIFlags': ref({ isCreating: false }),
   'labels/getLabels': ref([{ id: 7, title: 'vip' }]),
   'inboxes/getWhatsAppLiteInboxes': ref([{ id: 3, name: 'Lite' }]),
-  'pipelines/getPipelines': ref([]),
 };
 vi.mock('dashboard/composables/store', () => ({
   useMapGetter: key => getters[key],
-  useStore: () => ({ dispatch: vi.fn() }),
 }));
 vi.mock('dashboard/api/campaigns', () => ({
   default: {
