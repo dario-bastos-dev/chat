@@ -1,12 +1,11 @@
-# Resolve quem recebe uma campanha a partir das etiquetas e das etapas do CRM escolhidas.
+# Resolves who a campaign reaches from its selected labels and CRM pipeline stages.
 #
-# Dentro de cada grupo basta casar com um item (qualquer uma das etiquetas, qualquer uma das
-# etapas); entre os grupos vale a intersecao: etiqueta "VIP" + etapa "Proposta" alcanca so os
-# VIPs que tem um negocio em Proposta. Um grupo vazio nao filtra, e sem nenhum dos dois nao ha
-# publico.
+# Within each group one match is enough (any of the labels, any of the stages); across the groups
+# both must match: label "VIP" + stage "Proposal" reaches only the VIPs with a deal in Proposal.
+# An empty group does not filter, and with neither group there is no audience.
 #
-# A etapa e sempre do contato: no alvo "conversations" entram as conversas abertas da caixa cujo
-# contato tem negocio na etapa, mesmo que a conversa nao esteja vinculada a esse negocio.
+# A stage always belongs to the contact: the "conversations" target takes the open conversations
+# of the inbox whose contact has a deal in the stage, even when the conversation is not linked to it.
 class Campaigns::AudienceResolver
   pattr_initialize [:account!, :inbox_id, :target_type, :label_ids, :stage_ids]
 
@@ -41,8 +40,8 @@ class Campaigns::AudienceResolver
   def filter(scope, contact_column:)
     return scope.none if label_ids.blank? && stage_ids.blank?
 
-    # Etiquetas que deixaram de existir viram uma lista vazia, e tagged_with([]) devolve none:
-    # o publico encolhe em vez de passar a incluir todos os contatos da etapa.
+    # Deleted labels leave an empty title list, and tagged_with([]) returns none: the audience
+    # shrinks instead of widening to every contact in the stages.
     scope = scope.tagged_with(label_titles, any: true) if label_ids.present?
     scope = scope.where(contact_column => contacts_in_stages) if stage_ids.present?
     scope
@@ -52,8 +51,8 @@ class Campaigns::AudienceResolver
     account.labels.where(id: label_ids).pluck(:title)
   end
 
-  # Sem filtro de status: a etapa ja define o status do negocio (Ganho/Perdido), e quem escolhe
-  # uma etapa de fechamento quer justamente esses contatos.
+  # No deal status filter, so a stage reaches the same deals the CRM board shows in its column, won
+  # and lost ones included.
   def contacts_in_stages
     account.deals.where(stage_id: stage_ids).select(:contact_id)
   end
