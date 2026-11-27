@@ -36,7 +36,7 @@ import SchedulePopover from 'dashboard/components-next/Campaigns/WhatsAppCampaig
 
 const SECTION_FIELDS = {
   basic: ['title', 'inboxId'],
-  audience: ['audienceIds', 'targetType'],
+  audience: ['audienceIds', 'stageIds', 'targetType'],
   delivery: ['cadenceInterval', 'pauseAfter'],
   template: ['templateId', 'processedParams'],
 };
@@ -58,6 +58,7 @@ const buildState = () => ({
   templateId: null,
   processedParams: {},
   audienceIds: [],
+  stageIds: [],
   targetType: 'contacts',
   cadenceInterval: 2,
   pauseAfter: null,
@@ -115,6 +116,9 @@ const applyCampaign = record => {
     }),
     audienceIds: (record.audience ?? [])
       .filter(item => item.type === 'Label')
+      .map(item => item.id),
+    stageIds: (record.audience ?? [])
+      .filter(item => item.type === 'Stage')
       .map(item => item.id),
     targetType:
       (record.audience ?? []).find(item => item.type === 'Target')?.value ??
@@ -234,11 +238,16 @@ const isDeliveryValid = computed(
     (!state.pauseAfter || Number(state.pauseAfter) > 0)
 );
 
+// Labels and CRM stages narrow each other down, and either one alone is a valid audience.
+const hasAudience = computed(
+  () => state.audienceIds.length > 0 || state.stageIds.length > 0
+);
+
 const isValid = computed(
   () =>
     !!state.title &&
     !!state.inboxId &&
-    state.audienceIds.length > 0 &&
+    hasAudience.value &&
     isDeliveryValid.value &&
     isTemplateComplete.value
 );
@@ -257,10 +266,11 @@ const commitSection = (section, submitted) => {
   savedState.value = saved;
 };
 
-// The Target entry tells the sender whether to reach the labelled contacts or their open conversations.
+// The Target entry tells the sender whether to reach the matching contacts or their open conversations.
 const audiencePayload = computed(() => [
   { type: 'Target', value: state.targetType },
   ...state.audienceIds.map(id => ({ id, type: 'Label' })),
+  ...state.stageIds.map(id => ({ id, type: 'Stage' })),
 ]);
 
 const deliveryPayload = computed(() => ({
@@ -271,10 +281,10 @@ const deliveryPayload = computed(() => ({
 const audienceEstimate = ref(0);
 let estimateTimeout = null;
 watch(
-  () => [state.audienceIds, state.inboxId, state.targetType],
+  () => [state.audienceIds, state.stageIds, state.inboxId, state.targetType],
   () => {
     clearTimeout(estimateTimeout);
-    if (!state.inboxId || !state.audienceIds.length) {
+    if (!state.inboxId || !hasAudience.value) {
       audienceEstimate.value = 0;
       return;
     }
@@ -284,6 +294,7 @@ watch(
           inboxId: state.inboxId,
           targetType: state.targetType,
           labelIds: state.audienceIds,
+          stageIds: state.stageIds,
         });
         audienceEstimate.value = data.count;
       } catch {
@@ -500,7 +511,7 @@ const handleReschedule = async () => {
           :title="t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.TITLE')"
           :is-dirty="isSectionDirty('audience')"
           :is-saving="uiFlags.isUpdating"
-          :is-save-disabled="!state.audienceIds.length"
+          :is-save-disabled="!hasAudience"
           @discard="handleDiscard('audience')"
           @save="handleSectionSave('audience')"
         >
@@ -533,6 +544,7 @@ const handleReschedule = async () => {
           </div>
           <AudienceFields
             v-model="state.audienceIds"
+            v-model:stage-ids="state.stageIds"
             :labels="labels"
             :messaging-tier="messagingTier"
           />

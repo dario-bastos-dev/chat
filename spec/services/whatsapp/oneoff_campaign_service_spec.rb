@@ -143,6 +143,23 @@ describe Whatsapp::OneoffCampaignService do
         expect(campaign.processed_deliveries.size).to eq(1)
       end
 
+      it 'sends only to the labelled contacts with a deal in the selected CRM stage' do
+        pipeline = create(:pipeline, account: account)
+        proposal = create(:stage, pipeline: pipeline, position: 1)
+        negotiation = create(:stage, pipeline: pipeline, position: 2)
+        in_proposal, in_negotiation = create_list(:contact, 2, :with_phone_number, account: account)
+        [in_proposal, in_negotiation].each { |contact| contact.update_labels([label1.title]) }
+        create(:deal, account: account, contact: in_proposal, pipeline: pipeline, stage: proposal)
+        create(:deal, account: account, contact: in_negotiation, pipeline: pipeline, stage: negotiation)
+        campaign.update!(audience: [{ type: 'Label', id: label1.id }, { type: 'Stage', id: proposal.id }])
+
+        expect(whatsapp_channel).to receive(:send_template).once.with(in_proposal.phone_number, anything, anything)
+
+        described_class.new(campaign: campaign.reload).perform
+
+        expect(campaign.reload.processed_deliveries).to eq([in_proposal.id])
+      end
+
       it 'skips contacts without phone numbers' do
         contact_without_phone = create(:contact, account: account, phone_number: nil)
         contact_without_phone.update_labels([label1.title])

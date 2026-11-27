@@ -286,4 +286,30 @@ describe('WhatsAppCampaignFormPage', () => {
     });
     wrapper.unmount();
   });
+
+  it('hydrates the CRM stages and sends them alongside the labels', () => {
+    mocks.getters['campaigns/getWhatsAppCampaigns'].value[0].audience = [
+      { type: 'Target', value: 'contacts' },
+      { type: 'Label', id: 2 },
+      { type: 'Stage', id: 7 },
+    ];
+    const wrapper = shallowMount(WhatsAppCampaignFormPage);
+    expect(wrapper.vm.state.stageIds).toEqual([7]);
+    expect(wrapper.vm.audiencePayload).toEqual([
+      { type: 'Target', value: 'contacts' },
+      { id: 2, type: 'Label' },
+      { id: 7, type: 'Stage' },
+    ]);
+    wrapper.unmount();
+  });
+
+  it('accepts an audience made only of CRM stages', () => {
+    const wrapper = shallowMount(WhatsAppCampaignFormPage);
+    wrapper.vm.state.audienceIds = [];
+    expect(wrapper.vm.hasAudience).toBe(false);
+    wrapper.vm.state.stageIds = [7];
+    expect(wrapper.vm.hasAudience).toBe(true);
+    expect(wrapper.vm.isSectionDirty('audience')).toBe(true);
+    wrapper.unmount();
+  });
 });

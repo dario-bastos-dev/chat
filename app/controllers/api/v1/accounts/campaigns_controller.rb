@@ -49,25 +49,15 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   end
 
   def audience_estimate
-    target_type = params[:target_type] || 'contacts'
-    label_ids = params[:label_ids] || []
-    inbox_id = params[:inbox_id]
+    resolver = Campaigns::AudienceResolver.new(
+      account: Current.account,
+      inbox_id: params[:inbox_id],
+      target_type: params[:target_type],
+      label_ids: params[:label_ids],
+      stage_ids: params[:stage_ids]
+    )
 
-    if label_ids.blank?
-      render json: { count: 0 } and return
-    end
-
-    audience_labels = Current.account.labels.where(id: label_ids).pluck(:title)
-    if audience_labels.blank?
-      render json: { count: 0 } and return
-    end
-
-    count = if target_type == 'conversations'
-              Current.account.conversations.where(inbox_id: inbox_id, status: :open).tagged_with(audience_labels, any: true).count
-            else
-              Current.account.contacts.tagged_with(audience_labels, any: true).count
-            end
-    render json: { count: count }
+    render json: { count: resolver.recipients.count }
   end
 
   private

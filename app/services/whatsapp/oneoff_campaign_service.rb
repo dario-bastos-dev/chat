@@ -5,7 +5,7 @@ class Whatsapp::OneoffCampaignService
   def perform
     validate_campaign!
     campaign.processing!
-    process_audience(extract_audience_labels)
+    process_audience
   end
 
   private
@@ -42,12 +42,6 @@ class Whatsapp::OneoffCampaignService
     validate_feature_flag!
   end
 
-  def extract_audience_labels
-    audience_list = campaign.normalized_audience
-    audience_label_ids = audience_list.select { |audience| audience.is_a?(Hash) && audience['type'] == 'Label' }.map { |a| a['id'] }
-    campaign.account.labels.where(id: audience_label_ids).pluck(:title)
-  end
-
   def process_contact(contact)
     Rails.logger.info "Processing contact: #{contact.name} (#{contact.phone_number})"
 
@@ -66,19 +60,16 @@ class Whatsapp::OneoffCampaignService
     send_whatsapp_template_message(to: contact.phone_number, contact: contact)
   end
 
-  def process_audience(audience_labels)
-    audience_list = campaign.normalized_audience
-    target_type = audience_list.find { |a| a.is_a?(Hash) && a['type'] == 'Target' }&.dig('value') || 'contacts'
+  def process_audience
+    audience = Campaigns::AudienceResolver.for_campaign(campaign)
     already_processed = campaign.processed_deliveries || []
     sent_count = 0
 
-    if target_type == 'conversations'
+    if audience.target_conversations?
       # A campaign speaks to one person, and a group jid is a usable address, so groups are kept
       # out of the audience entirely: leaving them in the scope would also count them as sent.
       # The contact branch below needs no equivalent, since a group carries no phone number.
-      scope = campaign.account.conversations.where(inbox_id: campaign.inbox_id, status: :open)
-                      .where.not(contact_id: campaign.account.contacts.whatsapp_groups)
-                      .tagged_with(audience_labels, any: true)
+      scope = audience.conversations.where.not(contact_id: campaign.account.contacts.whatsapp_groups)
       scope.find_each do |conversation|
         next if already_processed.include?(conversation.id)
         next unless conversation.reload.open?
@@ -102,7 +93,7 @@ class Whatsapp::OneoffCampaignService
         sleep(campaign.cadence_interval || 2)
       end
     else
-      scope = campaign.account.contacts.tagged_with(audience_labels, any: true)
+      scope = audience.contacts
       scope.find_each do |contact|
         next if already_processed.include?(contact.id)
 

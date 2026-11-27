@@ -278,10 +278,18 @@ RSpec.describe 'Campaigns API', type: :request do
   describe 'POST /api/v1/accounts/{account.id}/campaigns/audience_estimate' do
     let(:agent) { create(:user, account: account, role: :agent) }
     let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:inbox) { create(:inbox, account: account) }
     let(:vip) { create(:label, account: account) }
+    let(:pipeline) { create(:pipeline, account: account) }
+    let(:proposal) { create(:stage, pipeline: pipeline, position: 1) }
+    let(:negotiation) { create(:stage, pipeline: pipeline, position: 2) }
 
     before do
-      create(:contact, account: account).update_labels([vip.title])
+      vip_in_proposal = create(:contact, account: account)
+      vip_in_proposal.update_labels([vip.title])
+      create(:deal, account: account, contact: vip_in_proposal, pipeline: pipeline, stage: proposal)
+      create(:deal, account: account, pipeline: pipeline, stage: proposal)
+      create(:deal, account: account, pipeline: pipeline, stage: negotiation)
     end
 
     def estimate(user, params)
@@ -292,16 +300,28 @@ RSpec.describe 'Campaigns API', type: :request do
     end
 
     it 'returns unauthorized for agents' do
-      estimate(agent, label_ids: [vip.id])
+      estimate(agent, stage_ids: [proposal.id])
 
       expect(response).to have_http_status(:unauthorized)
     end
 
-    it 'counts the labelled contacts for administrators' do
-      estimate(administrator, target_type: 'contacts', label_ids: [vip.id])
+    it 'counts the contacts with a deal in the selected stages' do
+      estimate(administrator, target_type: 'contacts', stage_ids: [proposal.id])
 
       expect(response).to have_http_status(:success)
+      expect(response.parsed_body['count']).to eq(2)
+    end
+
+    it 'counts only the contacts matching both the labels and the stages' do
+      estimate(administrator, target_type: 'contacts', label_ids: [vip.id], stage_ids: [proposal.id, negotiation.id])
+
       expect(response.parsed_body['count']).to eq(1)
+    end
+
+    it 'counts nobody when the audience is empty' do
+      estimate(administrator, inbox_id: inbox.id, target_type: 'contacts')
+
+      expect(response.parsed_body['count']).to eq(0)
     end
   end
 end

@@ -188,9 +188,14 @@
             "LABEL": "Labels",
             "PLACEHOLDER": "Select the customer labels"
           },
+          "STAGES": {
+            "LABEL": "CRM stages",
+            "PLACEHOLDER": "Select the pipeline stages",
+            "HINT": "Reaches contacts with a deal in any of the selected stages. When labels are also selected, only contacts matching both receive the campaign."
+          },
           "SELECTED_COUNT": "{count} contacts selected",
           "VIEW": "View",
-          "EMPTY_STATE": "Select at least one label to build the audience.",
+          "EMPTY_STATE": "Select at least one label or CRM stage to build the audience.",
           "CONTACTS": {
             "TITLE": "Contacts",
             "TAGGED_WITH": "tagged with",
@@ -452,6 +457,11 @@
             "LABEL": "Audience",
             "PLACEHOLDER": "Select the customer labels",
             "ERROR": "Audience is required"
+          },
+          "STAGES": {
+            "LABEL": "CRM stages",
+            "PLACEHOLDER": "Select the pipeline stages",
+            "HINT": "Reaches contacts with a deal in any of the selected stages. When labels are also selected, only contacts matching both receive the campaign."
           },
           "SCHEDULED_AT": {
             "LABEL": "Scheduled time",

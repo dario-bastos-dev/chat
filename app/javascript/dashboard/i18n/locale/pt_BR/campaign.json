@@ -188,9 +188,14 @@
             "LABEL": "Etiquetas",
             "PLACEHOLDER": "Selecionar etiquetas dos clientes"
           },
+          "STAGES": {
+            "LABEL": "Etapas do CRM",
+            "PLACEHOLDER": "Selecionar etapas do funil",
+            "HINT": "Alcança os contatos com um negócio em qualquer uma das etapas selecionadas. Com etiquetas também selecionadas, só recebe quem atende às duas condições."
+          },
           "SELECTED_COUNT": "{count} contatos selecionados",
           "VIEW": "Visualizar",
-          "EMPTY_STATE": "Selecione pelo menos um marcador para definir o público.",
+          "EMPTY_STATE": "Selecione pelo menos uma etiqueta ou etapa do CRM para definir o público.",
           "CONTACTS": {
             "TITLE": "Contatos",
             "TAGGED_WITH": "marcado com",
@@ -454,6 +459,11 @@
             "LABEL": "Público",
             "PLACEHOLDER": "Selecionar etiquetas dos clientes",
             "ERROR": "Público é necessário"
+          },
+          "STAGES": {
+            "LABEL": "Etapas do CRM",
+            "PLACEHOLDER": "Selecionar etapas do funil",
+            "HINT": "Alcança os contatos com um negócio em qualquer uma das etapas selecionadas. Com etiquetas também selecionadas, só recebe quem atende às duas condições."
           },
           "SCHEDULED_AT": {
             "LABEL": "Horário agendado",
