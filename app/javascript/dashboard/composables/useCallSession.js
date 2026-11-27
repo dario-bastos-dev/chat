@@ -135,14 +135,17 @@ const buildCallActions = ({
 
   // A received Evolution GO call. The session marks it active once EvoGO has
   // answered; a call another agent took or the caller ended (409), or one this
-  // agent can no longer open (401), drops its card.
+  // agent can no longer open (401), drops its card. A call that ended while it
+  // was being answered already took its card away with it.
   const joinEvolutionGoCall = async call => {
     globalIsJoining.value = true;
     try {
-      await evolutionGoSession.acceptIncomingCall({
+      const answered = await evolutionGoSession.acceptIncomingCall({
         callId: call.callId,
         callSid: call.callSid,
       });
+      if (!answered) return null;
+
       globalDurationTimer?.start();
       return { callId: call.callId };
     } catch (error) {

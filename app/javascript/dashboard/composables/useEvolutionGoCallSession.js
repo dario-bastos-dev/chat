@@ -56,9 +56,15 @@ let isOutbound = false;
 let answered = false;
 let muted = false;
 let endingPromise = null;
+// Ends the wait for a stream still connecting, so a call ended meanwhile does
+// not leave the dial or the answer waiting on a socket nobody listens to.
+let stopWaitingForStream = null;
+// A received call being answered: holds the session like a dial does, without
+// showing on the call button as one.
+let isAnswering = false;
 
-const isInitiating = ref(false);
-const isInitiatingReadonly = readonly(isInitiating);
+const isDialing = ref(false);
+const isDialingReadonly = readonly(isDialing);
 
 const stopRecorder = () => {
   if (mediaRecorder && mediaRecorder.state !== 'inactive') {
@@ -97,6 +103,9 @@ const cleanup = () => {
   answered = false;
   muted = false;
   endingPromise = null;
+
+  if (stopWaitingForStream) stopWaitingForStream();
+  stopWaitingForStream = null;
 };
 
 const startRecorder = () => {
@@ -240,17 +249,27 @@ const prepareAudio = async () => {
   playbackNode.connect(audioContext.destination);
 };
 
+// Settles once the stream opens, or once the session ends while it connects;
+// callers check isSessionOver after it.
 const openStream = streamUrl =>
   new Promise((resolve, reject) => {
+    stopWaitingForStream = resolve;
     socket = new WebSocket(streamUrl);
     socket.onmessage = handleStreamMessage;
-    socket.onopen = () => resolve();
+    socket.onopen = () => {
+      stopWaitingForStream = null;
+      resolve();
+    };
     socket.onclose = () => {
+      stopWaitingForStream = null;
       // Closing before it opened means the browser cannot reach EvoGO's stream.
       reject(new Error('stream_unreachable'));
       finishCall(END_REASONS.STREAM_CLOSED);
     };
   });
+
+// The call ended (or is ending) while the session was still setting it up.
+const isSessionOver = callId => !!endingPromise || activeCallId !== callId;
 
 export const isLocalEvolutionGoCall = callId =>
   !!callId && activeCallId != null && callId === activeCallId;
@@ -306,10 +325,10 @@ export function useEvolutionGoCallSession() {
   // Asks for the microphone before dialing, so a refused permission never
   // leaves the contact's phone ringing with nobody on this side.
   const initiateOutboundCall = async ({ conversationId, inboxId }) => {
-    if (isInitiating.value || activeCallId) {
+    if (isDialing.value || isAnswering || activeCallId) {
       return { status: VOICE_CALL_OUTBOUND_INIT_STATUS.LOCKED };
     }
-    isInitiating.value = true;
+    isDialing.value = true;
     try {
       await prepareAudio();
       const response = await EvolutionGoCallsAPI.initiate(conversationId);
@@ -332,18 +351,18 @@ export function useEvolutionGoCallSession() {
       if (!activeCallId) cleanup();
       throw error;
     } finally {
-      isInitiating.value = false;
+      isDialing.value = false;
     }
   };
 
   // The agent takes the call first, which stops it ringing for everyone else,
   // then the stream opens, and EvoGO answers last so the caller's first words
-  // reach the stream.
+  // reach the stream. Resolves false when the call ended before the answer.
   const acceptIncomingCall = async ({ callId, callSid }) => {
-    if (isInitiating.value || activeCallId) {
+    if (isDialing.value || isAnswering || activeCallId) {
       throw new Error('call_in_progress');
     }
-    isInitiating.value = true;
+    isAnswering = true;
     try {
       await prepareAudio();
       // Set before the claim: its voice_call.accepted broadcast can reach this
@@ -351,10 +370,15 @@ export function useEvolutionGoCallSession() {
       activeCallId = callId;
       activeCallSid = callSid;
       const response = await EvolutionGoCallsAPI.accept(callId);
+      if (isSessionOver(callId)) return false;
+
       recordingEnabled = response.recording_enabled !== false;
       await openStream(response.stream_url);
+      if (isSessionOver(callId)) return false;
+
       await EvolutionGoCallsAPI.answered(callId);
       markAnswered();
+      return true;
     } catch (error) {
       // Once the stream was tried the call is ours to release; a refused claim
       // leaves it to whoever won it.
@@ -365,7 +389,7 @@ export function useEvolutionGoCallSession() {
       }
       throw error;
     } finally {
-      isInitiating.value = false;
+      isAnswering = false;
     }
   };
 
@@ -387,7 +411,8 @@ export function useEvolutionGoCallSession() {
   };
 
   return {
-    isInitiating: isInitiatingReadonly,
+    // Only a dial: the call button shows it as loading.
+    isInitiating: isDialingReadonly,
     initiateOutboundCall,
     acceptIncomingCall,
     rejectIncomingCall,

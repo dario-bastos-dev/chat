@@ -54,7 +54,7 @@ const addEvolutionGoCall = callDirection =>
 describe('useCallActions with Evolution GO calls', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
-    evolutionGoSession.acceptIncomingCall.mockResolvedValue(undefined);
+    evolutionGoSession.acceptIncomingCall.mockResolvedValue(true);
     evolutionGoSession.rejectIncomingCall.mockResolvedValue({});
     evolutionGoSession.endActiveCall.mockResolvedValue(undefined);
   });
@@ -74,6 +74,21 @@ describe('useCallActions with Evolution GO calls', () => {
         callSid: 'CALL1',
       });
       expect(result).toEqual({ callId: 7 });
+    });
+
+    // Its end already took the card away; there is nothing to join or report.
+    it('joins nothing when the call ended while it was being answered', async () => {
+      addEvolutionGoCall('inbound');
+      evolutionGoSession.acceptIncomingCall.mockResolvedValue(false);
+
+      const result = await useCallActions().joinCall({
+        conversationId: 12,
+        inboxId: 3,
+        callSid: 'CALL1',
+      });
+
+      expect(result).toBeNull();
+      expect(useAlert).not.toHaveBeenCalled();
     });
 
     // The stream of a dialed call opened with the dial; there is nothing to join.

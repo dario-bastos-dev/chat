@@ -32,6 +32,7 @@ class Voice::EvolutionGoCallService
   # Answers a received call on EvoGO once the claiming agent's stream is open.
   def answer!(agent)
     raise Voice::CallErrors::CallAlreadyEnded, 'Call already ended' if call.terminal?
+    raise Voice::CallErrors::CallFailed, I18n.t('errors.whatsapp.evolution_go.calls.not_claimed') if call.accepted_by_agent_id.nil?
     raise Voice::CallErrors::AlreadyAccepted, 'Call claimed by another agent' unless call.accepted_by_agent_id == agent.id
     return call if call.in_progress?
 

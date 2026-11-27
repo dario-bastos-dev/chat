@@ -271,6 +271,18 @@ describe('useEvolutionGoCallSession', () => {
     );
   });
 
+  it('stops waiting for the stream when the agent hangs up while it connects', async () => {
+    const session = useEvolutionGoCallSession();
+    const promise = session.initiateOutboundCall({ conversationId: 12 });
+    await vi.waitFor(() => expect(socket).toBeDefined());
+
+    await session.endActiveCall(7);
+
+    await expect(promise).resolves.toEqual(INITIATE_RESPONSE);
+    expect(session.isInitiating.value).toBe(false);
+    expect(socket.readyState).toBe(SOCKET_STATES.CLOSED);
+  });
+
   it('mutes by disabling the microphone track', async () => {
     await startCall();
 
@@ -325,7 +337,7 @@ describe('useEvolutionGoCallSession', () => {
         return {};
       });
 
-      await acceptCall();
+      await expect(acceptCall()).resolves.toBe(true);
 
       expect(order).toEqual(['accept', 'answered with socket 1']);
       expect(socket.url).toBe(ACCEPT_RESPONSE.stream_url);
@@ -379,6 +391,63 @@ describe('useEvolutionGoCallSession', () => {
         'stream_closed'
       );
       expect(useCallsStore().calls).toEqual([]);
+    });
+
+    // The call button reads isInitiating as "dialing".
+    it('does not show a dial in progress while it answers', async () => {
+      let initiatingDuringClaim;
+      EvolutionGoCallsAPI.accept.mockImplementation(async () => {
+        initiatingDuringClaim = useEvolutionGoCallSession().isInitiating.value;
+        return ACCEPT_RESPONSE;
+      });
+
+      await acceptCall();
+
+      expect(initiatingDuringClaim).toBe(false);
+    });
+
+    it('keeps a dial out while it answers', async () => {
+      const accepting = acceptCall();
+
+      await expect(
+        useEvolutionGoCallSession().initiateOutboundCall({ conversationId: 13 })
+      ).resolves.toEqual({ status: 'locked' });
+      await accepting;
+      expect(EvolutionGoCallsAPI.initiate).not.toHaveBeenCalled();
+    });
+
+    // The caller gave up, or the call was answered on the phone, while it was being taken.
+    it('opens no stream for a call that ended while it was being taken', async () => {
+      EvolutionGoCallsAPI.accept.mockImplementation(async () => {
+        handleEvolutionGoRemoteEnd();
+        return ACCEPT_RESPONSE;
+      });
+
+      await expect(
+        useEvolutionGoCallSession().acceptIncomingCall({
+          callId: 7,
+          callSid: 'CALL1',
+        })
+      ).resolves.toBe(false);
+
+      expect(WebSocket).not.toHaveBeenCalled();
+      expect(EvolutionGoCallsAPI.answered).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(isLocalEvolutionGoCall(7)).toBe(false));
+      expect(micTrack.stop).toHaveBeenCalled();
+    });
+
+    it('does not answer a call that ended while its stream connected', async () => {
+      const promise = useEvolutionGoCallSession().acceptIncomingCall({
+        callId: 7,
+        callSid: 'CALL1',
+      });
+      await vi.waitFor(() => expect(socket).toBeDefined());
+
+      await handleEvolutionGoRemoteEnd();
+
+      await expect(promise).resolves.toBe(false);
+      expect(EvolutionGoCallsAPI.answered).not.toHaveBeenCalled();
+      expect(socket.readyState).toBe(SOCKET_STATES.CLOSED);
     });
 
     it('declines a ringing call through the backend', async () => {

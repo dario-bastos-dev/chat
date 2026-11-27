@@ -279,6 +279,17 @@ RSpec.describe 'Evolution GO Calls API', type: :request do
         expect(answer).not_to have_been_requested
       end
 
+      it 'refuses to answer a call nobody took, without blaming another agent' do
+        answer = stub_request(:post, 'https://evogo.test/call/answer')
+
+        post "#{base_url}/#{incoming_call.id}/answered", headers: agent.create_new_auth_token
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(response.parsed_body['error']).to eq(I18n.t('errors.whatsapp.evolution_go.calls.not_claimed'))
+        expect(answer).not_to have_been_requested
+        expect(incoming_call.reload.status).to eq('ringing')
+      end
+
       it 'says so when EvoGO cannot answer, leaving the call ringing' do
         stub_request(:post, 'https://evogo.test/call/answer').to_return(status: 404, body: '{}')
         incoming_call.update!(accepted_by_agent_id: agent.id)

@@ -25,8 +25,11 @@ class Voice::EvolutionGoCallerIdentity
     @caller_jids ||= data.values_at('CallCreator', 'CallCreatorAlt', 'From').map { |jid| jid.to_s.gsub(/:[^@]+/, '') }.compact_blank
   end
 
+  # Memoized even when nil, so a LID nobody paired is looked up once.
   def phone
-    @phone ||= digits(caller_jids.find { |jid| jid.end_with?(PHONE_DOMAIN) }) || mapped_phone
+    return @phone if defined?(@phone)
+
+    @phone = digits(caller_jids.find { |jid| jid.end_with?(PHONE_DOMAIN) }) || mapped_phone
   end
 
   def lid

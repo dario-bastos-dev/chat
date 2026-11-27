@@ -191,6 +191,7 @@ pt_BR:
           voip_disabled: 'As ligações estão desligadas no servidor do Evolution GO (CALL_VOIP_ENABLED).'
           dial_failed: 'O Evolution GO não conseguiu fazer a ligação. Tente novamente em instantes.'
           not_incoming: 'Só é possível atender ou recusar uma ligação recebida.'
+          not_claimed: 'A ligação precisa ser assumida antes de ser atendida.'
           answer_failed: 'O Evolution GO não conseguiu atender a ligação. Quem ligou pode ter desligado.'
           reject_failed: 'O Evolution GO não conseguiu recusar a ligação. Tente novamente.'
       message_outside_messaging_window: 'A mensagem não foi enviada porque a janela de atendimento de 24 horas do WhatsApp foi encerrada e nenhum parâmetro de modelo foi fornecido. Envie uma mensagem de modelo aprovada.'
