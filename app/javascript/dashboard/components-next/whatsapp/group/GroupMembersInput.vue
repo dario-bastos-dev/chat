@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { debounce } from '@chatwoot/utils';
 import { INPUT_TYPES } from 'dashboard/components-next/taginput/helper/tagInputHelper.js';
 import { createContactSearcher } from 'dashboard/components-next/NewConversation/helpers/composeConversationHelper';
 
@@ -15,6 +16,8 @@ defineProps({
 const members = defineModel({ type: Array, default: () => [] });
 
 const MIN_SEARCH_LENGTH = 2;
+// The same pause the new conversation composer waits for before searching.
+const SEARCH_DELAY = 400;
 
 const { t } = useI18n();
 const searchContacts = createContactSearcher();
@@ -38,21 +41,28 @@ const menuItems = computed(() =>
     }))
 );
 
-const handleInput = async value => {
+const search = debounce(
+  async value => {
+    try {
+      const results = await searchContacts(value);
+      // null means a newer search took over this one.
+      if (results === null) return;
+      contacts.value = results;
+    } catch {
+      contacts.value = [];
+    }
+    isSearching.value = false;
+  },
+  SEARCH_DELAY,
+  false
+);
+
+const handleInput = value => {
   // A leading + is a number being typed, anything else a contact being looked up.
   inputType.value = value.startsWith('+') ? INPUT_TYPES.TEL : INPUT_TYPES.TEXT;
   showDropdown.value = value.trim().length >= MIN_SEARCH_LENGTH;
-
   isSearching.value = true;
-  try {
-    const results = await searchContacts(value);
-    // null means a newer search took over this one.
-    if (results === null) return;
-    contacts.value = results;
-  } catch {
-    contacts.value = [];
-  }
-  isSearching.value = false;
+  search(value);
 };
 </script>
 
