@@ -13,7 +13,7 @@ const props = defineProps({
   businessPhone: { type: String, default: '' },
   // Whether the inbox works groups at all; adding people is asked of Evolution GO.
   groupsEnabled: { type: Boolean, default: false },
-  // admin_add or all_member_add, as WhatsApp reported it for the group.
+  // admin_add or all_member_add, as WhatsApp reported it for the group; empty when it has not yet.
   memberAddMode: { type: String, default: '' },
 });
 
@@ -25,11 +25,12 @@ const addParticipantsDialogRef = ref(null);
 
 const digitsOf = value => value?.split('@')[0].replace('+', '') ?? '';
 
-// WhatsApp lets only admins add people, unless the group opened that to every member. A roster
-// that does not list this number cannot tell, so the server and WhatsApp decide then.
+// Only a group that says only admins add people (admin_add) hides the button. A group stored
+// before that setting was recorded, or a roster that does not list this number, cannot tell, so
+// the server and WhatsApp decide then.
 const canAddMembers = computed(() => {
   if (!props.groupsEnabled) return false;
-  if (props.memberAddMode === 'all_member_add') return true;
+  if (props.memberAddMode !== 'admin_add') return true;
 
   const businessDigits = digitsOf(props.businessPhone);
   const businessMember = props.participants.find(

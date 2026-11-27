@@ -85,7 +85,9 @@ describe Whatsapp::EvolutionGoGroupParticipantsService do
   context 'when the number is not an admin of the group' do
     let(:business_admin) { false }
 
-    it 'refuses before asking WhatsApp' do
+    it 'refuses before asking WhatsApp when only admins can add people' do
+      conversation.update!(additional_attributes: stored_attributes.merge('group_member_add_mode' => 'admin_add'))
+
       expect { service.perform }.to raise_error(CustomExceptions::EvolutionGoGroupError, /Only group admins/)
       expect(WebMock).not_to have_requested(:post, 'https://evogo.test/group/participant')
     end
@@ -93,6 +95,11 @@ describe Whatsapp::EvolutionGoGroupParticipantsService do
     it 'lets it through when the group lets every member add people' do
       conversation.update!(additional_attributes: stored_attributes.merge('group_member_add_mode' => 'all_member_add'))
 
+      expect(service.perform[:added]).to eq(['+5527998999017'])
+    end
+
+    # Groups stored before the add mode was recorded keep their roster until it changes again.
+    it 'leaves it to WhatsApp when the group has not reported who can add people' do
       expect(service.perform[:added]).to eq(['+5527998999017'])
     end
   end

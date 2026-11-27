@@ -50,10 +50,20 @@ describe('GroupParticipants', () => {
     expect(hasAddButton(wrapper)).toBe(true);
   });
 
-  it('hides it when the number is a member but not an admin', () => {
-    const wrapper = mountPanel({ participants: [business(false), member] });
+  it('hides it when only admins can add people and the number is not one', () => {
+    const wrapper = mountPanel({
+      participants: [business(false), member],
+      memberAddMode: 'admin_add',
+    });
 
     expect(hasAddButton(wrapper)).toBe(false);
+  });
+
+  // Groups stored before the add mode was recorded keep their roster until it changes again.
+  it('leaves it to WhatsApp when the group has not reported who can add people', () => {
+    const wrapper = mountPanel({ participants: [business(false), member] });
+
+    expect(hasAddButton(wrapper)).toBe(true);
   });
 
   it('offers it to a plain member when the group lets every member add people', () => {

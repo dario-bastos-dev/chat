@@ -37,10 +37,11 @@ class Whatsapp::EvolutionGoGroupParticipantsService
     conversation.additional_attributes || {}
   end
 
-  # WhatsApp lets only admins add people unless the group opened that to every member. A roster
-  # that has not been seen yet, or that does not list this number, cannot tell: WhatsApp decides.
+  # Only a group that says only admins add people (admin_add) can turn the request away here. A
+  # group stored before that setting was recorded, or a roster that does not list this number,
+  # cannot tell: WhatsApp decides.
   def can_add_members?
-    return true if stored_attributes['group_member_add_mode'] == 'all_member_add'
+    return true unless stored_attributes['group_member_add_mode'] == 'admin_add'
 
     business_member.nil? || business_member['admin'] == true
   end
