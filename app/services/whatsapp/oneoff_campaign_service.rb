@@ -1,11 +1,11 @@
 class Whatsapp::OneoffCampaignService
   pattr_initialize [:campaign!]
 
+  # process_audience sets the final status itself: completed, or paused when pause_after is reached.
   def perform
     validate_campaign!
     campaign.processing!
     process_audience(extract_audience_labels)
-    campaign.completed!
   end
 
   private

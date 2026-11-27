@@ -132,6 +132,17 @@ describe Whatsapp::OneoffCampaignService do
         end
       end
 
+      it 'stays paused when pause_after is reached before the audience ends' do
+        create_list(:contact, 2, :with_phone_number, account: account).each { |contact| contact.update_labels([label1.title]) }
+        campaign.update!(pause_after: 1)
+        allow(whatsapp_channel).to receive(:send_template)
+
+        described_class.new(campaign: campaign.reload).perform
+
+        expect(campaign.reload).to be_paused
+        expect(campaign.processed_deliveries.size).to eq(1)
+      end
+
       it 'skips contacts without phone numbers' do
         contact_without_phone = create(:contact, account: account, phone_number: nil)
         contact_without_phone.update_labels([label1.title])
