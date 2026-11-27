@@ -49,18 +49,29 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   end
 
   def audience_estimate
+    estimate_params = audience_estimate_params
     resolver = Campaigns::AudienceResolver.new(
       account: Current.account,
-      inbox_id: params[:inbox_id],
-      target_type: params[:target_type],
-      label_ids: params[:label_ids],
-      stage_ids: params[:stage_ids]
+      inbox_id: estimate_params[:inbox_id],
+      target_type: estimate_params[:target_type],
+      label_ids: estimate_params[:label_ids],
+      stage_ids: estimate_params[:stage_ids]
     )
 
     render json: { count: resolver.recipients.count }
   end
 
   private
+
+  # permit drops an id list that is not a list of ids, so a dropped list is rejected instead of silently counting nobody.
+  def audience_estimate_params
+    permitted = params.permit(:inbox_id, :target_type, label_ids: [], stage_ids: [])
+    %i[label_ids stage_ids].each do |key|
+      raise ActionController::ParameterMissing, key if params.key?(key) && !permitted.key?(key)
+    end
+
+    permitted
+  end
 
   def campaign
     @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])

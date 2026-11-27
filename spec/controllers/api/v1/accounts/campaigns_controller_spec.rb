@@ -306,7 +306,8 @@ RSpec.describe 'Campaigns API', type: :request do
     end
 
     it 'counts the contacts with a deal in the selected stages' do
-      estimate(administrator, target_type: 'contacts', stage_ids: [proposal.id])
+      # The campaign forms send the empty label list along with the stages.
+      estimate(administrator, target_type: 'contacts', label_ids: [], stage_ids: [proposal.id])
 
       expect(response).to have_http_status(:success)
       expect(response.parsed_body['count']).to eq(2)
@@ -322,6 +323,18 @@ RSpec.describe 'Campaigns API', type: :request do
       estimate(administrator, inbox_id: inbox.id, target_type: 'contacts')
 
       expect(response.parsed_body['count']).to eq(0)
+    end
+
+    it 'rejects ids that are not sent as a list' do
+      estimate(administrator, target_type: 'contacts', label_ids: vip.id.to_s)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects a list of stages that holds something other than ids' do
+      estimate(administrator, target_type: 'contacts', stage_ids: [{ id: proposal.id }])
+
+      expect(response).to have_http_status(:unprocessable_entity)
     end
   end
 end
