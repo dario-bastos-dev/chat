@@ -205,6 +205,18 @@ RSpec.describe 'Inboxes API', type: :request do
         expect(JSON.parse(response.body, symbolize_names: true)[:id]).to eq(inbox.id)
       end
 
+      it 'tells an agent whether an Evolution GO inbox works groups, without its provider config' do
+        channel = create(:channel_whatsapp, account: account, provider: 'evolution_go',
+                                            provider_config: { 'instance_token' => 'token', 'instance_id' => 'id', 'groups_enabled' => true },
+                                            sync_templates: false, validate_provider_config: false, provider_instance_callbacks: false)
+        create(:inbox_member, inbox: channel.inbox, user: agent)
+
+        get "/api/v1/accounts/#{account.id}/inboxes/#{channel.inbox.id}", headers: agent.create_new_auth_token, as: :json
+
+        expect(response.parsed_body['groups_enabled']).to be(true)
+        expect(response.parsed_body).not_to have_key('provider_config')
+      end
+
       it 'exposes reconnect for a Unified Login inbox after its finite token expires' do
         channel = create(:channel_instagram, account: account, auth_type: 'unified_login', expires_at: 1.hour.from_now)
         headers = admin.create_new_auth_token

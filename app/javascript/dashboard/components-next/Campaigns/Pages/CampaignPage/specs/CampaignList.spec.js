@@ -38,4 +38,31 @@ describe('campaign analytics action', () => {
       visible
     );
   });
+
+  it.each([
+    ['paused', true],
+    ['active', false],
+  ])('status=%s visible=%s', (status, visible) => {
+    useCampaignAnalytics.mockReturnValue({
+      canViewAnalytics: ref(true),
+      showPaywall: ref(false),
+    });
+    const wrapper = shallowMount(CampaignList, {
+      props: {
+        campaigns: [
+          {
+            id: 1,
+            campaign_status: status,
+            inbox: {
+              channel_type: 'Channel::Whatsapp',
+              provider: 'evolution_go',
+            },
+          },
+        ],
+      },
+    });
+    expect(wrapper.findComponent(CampaignCard).props('showAnalytics')).toBe(
+      visible
+    );
+  });
 });

@@ -139,6 +139,7 @@
       "FILTER_MIN": "Mín",
       "FILTER_MAX": "Máx",
       "LOAD_ERROR": "Erro ao carregar os negócios",
+      "LINKED_DEAL_ERROR": "Este negócio não está disponível para você",
       "LOAD_MORE": "Carregar mais ({count} restantes)",
       "LOADING_MORE": "Carregando...",
       "LOST_REASON_OTHER": "Outro (descreva abaixo)",

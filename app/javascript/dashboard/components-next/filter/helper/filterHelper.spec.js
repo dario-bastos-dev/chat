@@ -93,6 +93,21 @@ describe('filterHelper', () => {
       ]);
     });
 
+    it('leaves out file attributes, which have no filter input', () => {
+      const attributes = [
+        {
+          attributeKey: 'identity_document',
+          attributeDisplayName: 'Identity document',
+          attributeDisplayType: 'file',
+          attributeValues: [],
+        },
+      ];
+
+      expect(
+        buildAttributesFilterTypes(attributes, mockGetOperatorTypes)
+      ).toEqual([]);
+    });
+
     it('builds filter types for list attributes with options', () => {
       const attributes = [
         {

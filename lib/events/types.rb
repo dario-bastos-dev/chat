@@ -32,6 +32,9 @@ module Events::Types
 
   CONVERSATION_STATUS_CHANGED = 'conversation.status_changed'
   CONVERSATION_CONTACT_CHANGED = 'conversation.contact_changed'
+  # Dashboards only: a WhatsApp group's members changed. Kept apart from conversation.updated so
+  # automations, webhooks and agent bots do not run on every member joining or leaving.
+  CONVERSATION_GROUP_PARTICIPANTS_UPDATED = 'conversation.group_participants_updated'
   CONVERSATION_UNREAD_COUNT_CHANGED = 'conversation.unread_count_changed'
   ASSIGNEE_CHANGED = 'assignee.changed'
   TEAM_CHANGED = 'team.changed'
@@ -72,6 +75,7 @@ module Events::Types
   DEAL_UPDATED = 'deal.updated'
   DEAL_DELETED = 'deal.deleted'
   DEAL_STAGE_CHANGED = 'deal.stage_changed'
+  DEAL_ASSIGNEE_CHANGED = 'deal.assignee_changed'
   DEAL_WON = 'deal.won'
   DEAL_LOST = 'deal.lost'
   DEAL_ROTTING = 'deal.rotting'

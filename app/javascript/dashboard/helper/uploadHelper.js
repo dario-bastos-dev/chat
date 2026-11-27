@@ -55,6 +55,28 @@ export async function uploadFile(file, accountId, onProgress, signal) {
 }
 
 /**
+ * Uploads the file of a file custom attribute. The server tags it so the
+ * contact, conversation, deal or company holding it can delete it once the
+ * attribute is cleared, replaced or the record is deleted.
+ *
+ * @param {File} file - The file selected for the attribute.
+ * @param {string} accountId - The account ID.
+ * @returns {Promise<{fileUrl: string, blobId: string}>}
+ */
+export async function uploadCustomAttributeFile(file, accountId) {
+  const formData = new FormData();
+  formData.append('attachment', file);
+
+  const { data } = await axios.post(
+    `/api/${API_VERSION}/accounts/${accountId}/custom_attribute_files`,
+    formData,
+    { headers: HEADERS }
+  );
+
+  return { fileUrl: data.file_url, blobId: data.blob_id };
+}
+
+/**
  * Uploads an image from an external URL.
  *
  * @param {string} url - The external URL of the image.

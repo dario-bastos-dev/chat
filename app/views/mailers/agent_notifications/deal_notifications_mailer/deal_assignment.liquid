@@ -1,0 +1,14 @@
+<p>{{ deal_assignment.greeting | escape }}</p>
+
+<p>{{ deal_assignment.intro | escape }}</p>
+
+<p><strong>{{ deal_assignment.title | escape }}</strong></p>
+
+<p>
+  {{ deal_assignment.details | escape }}<br />
+  {{ deal_assignment.contact | escape }}
+</p>
+
+<p>
+  <a href="{{ action_url }}">{{ deal_assignment.action | escape }}</a>
+</p>

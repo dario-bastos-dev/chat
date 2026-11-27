@@ -26,20 +26,28 @@ class Notification::PushNotificationService
     false
   end
 
-  def conversation
-    @conversation ||= notification.conversation
+  def primary_actor
+    @primary_actor ||= notification.primary_actor
   end
 
   def push_message
     {
       title: notification.push_message_title,
-      tag: "#{notification.notification_type}_#{conversation.display_id}_#{notification.id}",
+      tag: "#{notification.notification_type}_#{push_tag_id}_#{notification.id}",
       url: push_url
     }
   end
 
+  def push_tag_id
+    primary_actor.is_a?(Deal) ? primary_actor.id : primary_actor.display_id
+  end
+
   def push_url
-    app_account_conversation_url(account_id: conversation.account_id, id: conversation.display_id)
+    if primary_actor.is_a?(Deal)
+      return app_account_pipeline_deals_url(account_id: primary_actor.account_id, pipeline_id: primary_actor.pipeline_id, deal: primary_actor.id)
+    end
+
+    app_account_conversation_url(account_id: primary_actor.account_id, id: primary_actor.display_id)
   end
 
   def can_send_browser_push?(subscription)
@@ -123,10 +131,10 @@ class Notification::PushNotificationService
     end
   end
 
+  # Without `data` the mobile app has nothing to open: the push is only an alert.
   def fcm_options(subscription)
-    {
+    options = {
       'token': subscription.subscription_attributes['push_token'],
-      'data': fcm_data,
       'notification': fcm_notification,
       'android': fcm_android_options,
       'apns': fcm_apns_options,
@@ -134,6 +142,8 @@ class Notification::PushNotificationService
         analytics_label: 'Label'
       }
     }
+    options[:data] = fcm_data if notification.opens_in_mobile_app?
+    options
   end
 
   def fcm_data
@@ -149,7 +159,7 @@ class Notification::PushNotificationService
   def fcm_notification
     {
       title: notification.push_message_title,
-      body: notification.push_message_body
+      body: notification.mobile_push_message_body
     }
   end
 

@@ -20,7 +20,8 @@ defineProps({
 });
 
 const emit = defineEmits(['edit', 'delete', 'analytics']);
-const ANALYTICS_CAMPAIGN_STATUSES = ['processing', 'completed'];
+// A campaign paused by its pause_after limit already has deliveries to show.
+const ANALYTICS_CAMPAIGN_STATUSES = ['processing', 'paused', 'completed'];
 const { isEnterprise } = useConfig();
 const { canViewAnalytics, showPaywall } = useCampaignAnalytics();
 

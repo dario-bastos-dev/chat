@@ -112,3 +112,6 @@ export const VOICE_CALL_END_REASON = {
   OUTSIDE_WORKING_HOURS: 'outside_working_hours',
   NO_AGENTS_AVAILABLE: 'no_agents_available',
 };
+
+// WhatsApp rejects an edit sent later than this after the original message.
+export const EDIT_WINDOW_IN_SECONDS = 15 * 60;

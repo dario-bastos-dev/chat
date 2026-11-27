@@ -253,6 +253,13 @@
         }
       }
     },
+    "FILE": {
+      "UPLOAD": "Upload file",
+      "REPLACE": "Replace file",
+      "UNNAMED": "Attached file",
+      "UPLOAD_ERROR": "Unable to upload the file. Please try again later",
+      "SIZE_LIMIT": "The file exceeds the {size} MB limit"
+    },
     "VALIDATIONS": {
       "REQUIRED": "Valid value is required",
       "INVALID_URL": "Invalid URL",

@@ -27,7 +27,10 @@ describe('campaign analytics paywall', () => {
     showPaywall = ref(true);
     featureEnabled = ref(true);
     currentAccount = ref({ id: 1 });
-    route = reactive({ name: 'campaigns_whatsapp_analytics' });
+    route = reactive({
+      name: 'campaigns_whatsapp_analytics',
+      meta: { campaignListRoute: 'campaigns_whatsapp_index' },
+    });
     useRoute.mockReturnValue(route);
     useConfig.mockReturnValue({ isEnterprise: true });
     usePolicy.mockReturnValue({
@@ -148,11 +151,25 @@ describe('campaign analytics paywall', () => {
     showPaywall.value = false;
     const wrapper = shallowMount(Page);
     route.name = 'campaigns_whatsapp_new';
+    route.meta = {};
     featureEnabled.value = false;
     await wrapper.vm.$nextTick();
     expect(replace).not.toHaveBeenCalled();
     route.name = 'campaigns_whatsapp_analytics';
+    route.meta = { campaignListRoute: 'campaigns_whatsapp_index' };
     await wrapper.vm.$nextTick();
     expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends a WhatsApp Lite campaign back to its own list when analytics are unavailable', () => {
+    showPaywall.value = false;
+    featureEnabled.value = false;
+    route.name = 'campaigns_whatsapp_lite_analytics';
+    route.meta = { campaignListRoute: 'campaigns_whatsapp_lite_index' };
+    shallowMount(Page);
+    expect(replace).toHaveBeenCalledWith({
+      name: 'campaigns_whatsapp_lite_index',
+      params: { accountId: 1 },
+    });
   });
 });

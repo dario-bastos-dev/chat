@@ -8,6 +8,7 @@ import ContactAPI from 'dashboard/api/contacts';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
+import CampaignStageSelect from 'dashboard/components-next/Campaigns/CampaignStageSelect.vue';
 import AudienceLabelContacts from './AudienceLabelContacts.vue';
 
 const props = defineProps({
@@ -22,6 +23,7 @@ const props = defineProps({
 });
 
 const audienceIds = defineModel({ type: Array, default: () => [] });
+const stageIds = defineModel('stageIds', { type: Array, default: () => [] });
 
 const WHATSAPP_LIMITS_URL =
   'https://developers.facebook.com/docs/whatsapp/messaging-limits';
@@ -41,6 +43,8 @@ const labelOptions = computed(() =>
 const selectedLabels = computed(() =>
   props.labels.filter(label => audienceIds.value.includes(label.id))
 );
+
+const hasStages = computed(() => stageIds.value.length > 0);
 
 const removeLabel = labelId => {
   audienceIds.value = audienceIds.value.filter(id => id !== labelId);
@@ -121,8 +125,26 @@ watch(
     />
   </div>
 
+  <div class="flex flex-col gap-1">
+    <label
+      for="campaign-audience-stages"
+      class="mb-0.5 text-heading-3 text-n-slate-12"
+    >
+      {{ t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.STAGES.LABEL') }}
+    </label>
+    <CampaignStageSelect
+      id="campaign-audience-stages"
+      v-model="stageIds"
+      :placeholder="t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.STAGES.PLACEHOLDER')"
+    />
+    <span class="text-body-main text-n-slate-11">
+      {{ t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.STAGES.HINT') }}
+    </span>
+  </div>
+
   <div v-if="selectedLabels.length" class="flex flex-col">
-    <span class="mb-3 text-body-main text-n-slate-11">
+    <!-- With stages selected the label union is no longer the audience; the page estimate covers it. -->
+    <span v-if="!hasStages" class="mb-3 text-body-main text-n-slate-11">
       {{
         t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.SELECTED_COUNT', {
           count: totalContacts,
@@ -160,7 +182,7 @@ watch(
       </div>
     </div>
   </div>
-  <p v-else class="mb-0 text-body-main text-n-slate-11">
+  <p v-else-if="!hasStages" class="mb-0 text-body-main text-n-slate-11">
     {{ t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.EMPTY_STATE') }}
   </p>
 </template>

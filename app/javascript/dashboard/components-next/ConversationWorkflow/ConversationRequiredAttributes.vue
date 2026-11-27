@@ -11,6 +11,7 @@ import DropdownMenu from 'dashboard/components-next/dropdown-menu/DropdownMenu.v
 import ConversationRequiredAttributeItem from 'dashboard/components-next/ConversationWorkflow/ConversationRequiredAttributeItem.vue';
 import ConversationRequiredEmpty from 'dashboard/components-next/Conversation/ConversationRequiredEmpty.vue';
 import BasePaywallModal from 'dashboard/routes/dashboard/settings/components/BasePaywallModal.vue';
+import { FILE_ATTRIBUTE_TYPE } from 'dashboard/routes/dashboard/settings/attributes/constants';
 
 const props = defineProps({
   isEnabled: {
@@ -53,13 +54,15 @@ const selectedAttributeKeys = computed(
 );
 
 const allAttributeOptions = computed(() =>
-  (conversationAttributes.value || []).map(attribute => ({
-    ...attribute,
-    action: 'add',
-    value: attribute.attributeKey,
-    label: attribute.attributeDisplayName,
-    type: attribute.attributeDisplayType,
-  }))
+  (conversationAttributes.value || [])
+    .filter(attribute => attribute.attributeDisplayType !== FILE_ATTRIBUTE_TYPE)
+    .map(attribute => ({
+      ...attribute,
+      action: 'add',
+      value: attribute.attributeKey,
+      label: attribute.attributeDisplayName,
+      type: attribute.attributeDisplayType,
+    }))
 );
 
 const attributeOptions = computed(() => {

@@ -7,6 +7,7 @@ import { useAlert, useTrack } from 'dashboard/composables';
 import { useUISettings } from 'dashboard/composables/useUISettings';
 import wootConstants from 'dashboard/constants/globals';
 import { INBOX_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
+import { DEAL_PRIMARY_ACTOR_TYPE } from './helpers/InboxViewHelpers';
 
 import InboxCard from 'dashboard/components-next/Inbox/InboxCard.vue';
 import InboxListHeader from './components/InboxListHeader.vue';
@@ -200,6 +201,41 @@ const openConversation = async notificationItem => {
   }
 };
 
+// The deal opens in its pipeline's Kanban; `?deal=` opens its drawer.
+const openDeal = async notificationItem => {
+  const { id, primaryActorId, primaryActorType, primaryActor } =
+    notificationItem;
+
+  try {
+    await store.dispatch('notifications/read', {
+      id,
+      primaryActorId,
+      primaryActorType,
+      unreadCount: meta.value.unreadCount,
+    });
+    store.dispatch('notifications/unReadCount');
+
+    router.push({
+      name: 'deals_kanban',
+      params: {
+        accountId: route.params.accountId,
+        pipelineId: primaryActor.pipelineId,
+      },
+      query: { deal: primaryActorId },
+    });
+  } catch {
+    // error
+  }
+};
+
+const openNotification = notificationItem => {
+  if (notificationItem.primaryActorType === DEAL_PRIMARY_ACTOR_TYPE) {
+    openDeal(notificationItem);
+    return;
+  }
+  openConversation(notificationItem);
+};
+
 watch(
   inboxFilters,
   (newVal, oldVal) => {
@@ -252,7 +288,7 @@ onMounted(() => {
           @delete-notification="deleteNotification"
           @context-menu-open="isInboxContextMenuOpen = true"
           @context-menu-close="isInboxContextMenuOpen = false"
-          @click="openConversation(notificationItem)"
+          @click="openNotification(notificationItem)"
         />
         <div v-if="uiFlags.isFetching" class="flex justify-center my-4">
           <Spinner class="text-n-brand" />

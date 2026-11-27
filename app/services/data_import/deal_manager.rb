@@ -30,6 +30,7 @@ class DataImport::DealManager
     )
     deal.contact = resolve_contact(params)
     deal.custom_attributes = extra_columns(params)
+    deal.skip_assignee_notification = true
     deal
   end
 

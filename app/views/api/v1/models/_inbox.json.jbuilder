@@ -152,6 +152,8 @@ if resource.whatsapp?
   message_templates = resource.channel.try(:message_templates_with_media)
   json.message_templates message_templates.is_a?(Array) ? message_templates : []
   json.provider_config resource.channel.try(:provider_config) if Current.account_user&.administrator?
+  # Agents need it too, to offer creating a group, and provider_config is admins only.
+  json.groups_enabled resource.channel.evolution_go_groups_enabled? if resource.channel.provider == 'evolution_go'
   if Current.account_user&.administrator? &&
      ChatwootApp.chatwoot_cloud? &&
      (resource.channel.try(:provider_config) || {}).to_h['source'] == 'embedded_signup'

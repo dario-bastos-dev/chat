@@ -341,6 +341,51 @@ RSpec.describe 'Conversation Messages API', type: :request do
     end
   end
 
+  describe 'PATCH /api/v1/accounts/{account.id}/conversations/:conversation_id/messages/:id/edit' do
+    let(:channel) do
+      create(:channel_whatsapp, account: account, provider: 'evolution_go',
+                                provider_config: { 'instance_token' => 'token', 'instance_id' => 'id' },
+                                sync_templates: false, validate_provider_config: false, provider_instance_callbacks: false)
+    end
+    let(:conversation) { create(:conversation, inbox: channel.inbox, account: account) }
+    let(:message) do
+      create(:message, conversation: conversation, inbox: channel.inbox, account: account, message_type: :outgoing,
+                       content: 'texto errado', source_id: 'wamid-1')
+    end
+    let(:agent) { create(:user, account: account, role: :agent) }
+    let(:provider) { instance_double(Whatsapp::Providers::EvolutionGoService, edit_message: true) }
+    let(:edit_url) { "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/messages/#{message.id}/edit" }
+
+    before do
+      create(:inbox_member, inbox: channel.inbox, user: agent)
+      allow(Whatsapp::Providers::EvolutionGoService).to receive(:new).and_return(provider)
+    end
+
+    it 'returns unauthorized for an unauthenticated user' do
+      patch edit_url, params: { content: 'texto certo' }, as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'edits the message and returns it with the previous text kept' do
+      patch edit_url, params: { content: 'texto certo' }, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['content']).to eq('texto certo')
+      expect(response.parsed_body.dig('content_attributes', 'edit_history', 0, 'content')).to eq('texto errado')
+    end
+
+    it 'explains why an edit after the WhatsApp window is refused' do
+      message.update!(created_at: 16.minutes.ago)
+
+      patch edit_url, params: { content: 'texto certo' }, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to eq(I18n.t('errors.message_edit.window_expired'))
+      expect(message.reload.content).to eq('texto errado')
+    end
+  end
+
   describe 'POST /api/v1/accounts/{account.id}/conversations/:conversation_id/messages/:id/retry' do
     let(:message) do
       create(:message, account: account, status: :failed, content_attributes: { external_error: 'error', to_emails: ['vendor@example.com'] })

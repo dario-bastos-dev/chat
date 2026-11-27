@@ -95,21 +95,20 @@ class Campaign < ApplicationRecord
     end
   end
 
+  # The Target entry tells whether the campaign reaches the contacts themselves or their open conversations in the inbox.
+  def audience_target_type
+    normalized_audience.find { |item| item.is_a?(Hash) && item['type'] == 'Target' }&.dig('value') || 'contacts'
+  end
+
+  # Ids of the audience entries of one type: 'Label' or 'Stage' (a CRM pipeline stage).
+  def audience_ids(type)
+    normalized_audience.select { |item| item.is_a?(Hash) && item['type'] == type }.pluck('id')
+  end
+
   def total_contacts
     return 0 if audience.blank?
 
-    # Handle cases where audience might be a single Hash or a Rails-indexed Hash
-    audience_list = normalized_audience
-
-    target_type = audience_list.find { |a| a.is_a?(Hash) && a['type'] == 'Target' }&.dig('value') || 'contacts'
-    audience_label_ids = audience_list.select { |a| a.is_a?(Hash) && a['type'] == 'Label' }.map { |a| a['id'] }
-    audience_labels = account.labels.where(id: audience_label_ids).pluck(:title)
-
-    if target_type == 'conversations'
-      account.conversations.where(inbox_id: inbox_id, status: :open).tagged_with(audience_labels, any: true).count
-    else
-      account.contacts.tagged_with(audience_labels, any: true).count
-    end
+    Campaigns::AudienceResolver.for_campaign(self).recipients.count
   end
 
   def push_event_data

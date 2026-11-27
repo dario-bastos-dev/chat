@@ -214,6 +214,24 @@ describe('ActionCableConnector - Copilot Tests', () => {
     });
   });
 
+  describe('conversation.group_participants_updated', () => {
+    it('applies the new members of a WhatsApp group to the conversation', () => {
+      const conversation = {
+        id: 7,
+        additional_attributes: { group_participants: [{ jid: '2704@lid' }] },
+      };
+
+      actionCable.events['conversation.group_participants_updated'](
+        conversation
+      );
+
+      expect(mockDispatch).toHaveBeenCalledWith(
+        'updateConversation',
+        conversation
+      );
+    });
+  });
+
   describe('copilot event handlers', () => {
     it('should register the copilot.message.created event handler', () => {
       expect(Object.keys(actionCable.events)).toContain(

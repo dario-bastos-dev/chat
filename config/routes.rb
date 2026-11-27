@@ -221,6 +221,7 @@ Rails.application.routes.draw do
                 member do
                   post :translate
                   post :retry
+                  patch :edit
                 end
               end
               resource :contact_info_request, only: [:show, :create]
@@ -228,6 +229,8 @@ Rails.application.routes.draw do
               resources :labels, only: [:create, :index]
               resource :participants, only: [:show, :create, :update, :destroy]
               resource :group_participant_conversation, only: [:create]
+              resources :group_participants, only: [:create]
+              resource :group_invite, only: [:create]
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
               resources :scheduled_messages, only: [:index, :create, :update, :destroy]
@@ -442,6 +445,7 @@ Rails.application.routes.draw do
             post :evolution_go_disconnect, on: :member
             get :evolution_go_settings, on: :member
             get :evolution_go_diagnostics, on: :member
+            resources :whatsapp_groups, only: [:create], controller: 'inboxes/whatsapp_groups'
             if ChatwootApp.enterprise?
               resource :conference, only: %i[create destroy], controller: 'conference' do
                 get :token, on: :member
@@ -618,6 +622,7 @@ Rails.application.routes.draw do
           end
 
           resources :upload, only: [:create]
+          resources :custom_attribute_files, only: [:create]
         end
       end
       # end of account scoped api routes
@@ -825,6 +830,8 @@ Rails.application.routes.draw do
   scope path: 'app', as: 'app' do
     resources :accounts, only: [:show] do
       resources :conversations, only: [:show]
+      # Kanban of the deal's pipeline; `?deal=` opens the deal drawer.
+      get 'deals/:pipeline_id', to: 'dashboard#index', as: :pipeline_deals
     end
   end
 

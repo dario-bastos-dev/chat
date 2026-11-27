@@ -228,6 +228,10 @@ onMounted(() => {
                 :conversation-id="conversationId"
                 :participants="groupParticipants"
                 :business-phone="inbox.phone_number || ''"
+                :groups-enabled="Boolean(inbox.groups_enabled)"
+                :member-add-mode="
+                  currentChat.additional_attributes?.group_member_add_mode || ''
+                "
               />
             </AccordionItem>
           </div>
@@ -395,7 +399,11 @@ onMounted(() => {
               <ContactNotes :contact-id="contactId" />
             </AccordionItem>
           </div>
-          <div v-else-if="element.name === 'contact_deals' && isCloudFeatureEnabled('crm')">
+          <div
+            v-else-if="
+              element.name === 'contact_deals' && isCloudFeatureEnabled('crm')
+            "
+          >
             <AccordionItem
               v-if="contactId"
               :title="$t('CONVERSATION_SIDEBAR.ACCORDION.CONTACT_DEALS')"

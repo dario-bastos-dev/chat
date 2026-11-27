@@ -153,6 +153,18 @@ class ConversationApi extends ApiClient {
     );
   }
 
+  addGroupParticipants({ conversationId, participants }) {
+    return axios.post(`${this.url}/${conversationId}/group_participants`, {
+      participants,
+    });
+  }
+
+  sendGroupInvite({ conversationId, phoneNumber }) {
+    return axios.post(`${this.url}/${conversationId}/group_invite`, {
+      phone_number: phoneNumber,
+    });
+  }
+
   getAllAttachments(conversationId) {
     return axios.get(`${this.url}/${conversationId}/attachments`);
   }

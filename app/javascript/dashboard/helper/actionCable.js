@@ -78,6 +78,8 @@ class ActionCableConnector extends BaseActionCableConnector {
       'notification.updated': this.onNotificationUpdated,
       'conversation.read': this.onConversationRead,
       'conversation.updated': this.onConversationUpdated,
+      'conversation.group_participants_updated':
+        this.onConversationGroupParticipantsUpdated,
       'conversation.unread_count_changed':
         this.onConversationUnreadCountChanged,
       'account.cache_invalidated': this.onCacheInvalidate,
@@ -248,6 +250,11 @@ class ActionCableConnector extends BaseActionCableConnector {
   onConversationUpdated = data => {
     this.app.$store.dispatch('updateConversation', data);
     this.fetchConversationStats();
+  };
+
+  // Only the members of a WhatsApp group changed, so the counts the full update refreshes did not.
+  onConversationGroupParticipantsUpdated = data => {
+    this.app.$store.dispatch('updateConversation', data);
   };
 
   onConversationUnreadCountChanged = () => {

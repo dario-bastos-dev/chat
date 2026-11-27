@@ -56,6 +56,29 @@ describe Notification::EmailNotificationService do
       end
     end
 
+    context 'when the notification is about a deal' do
+      let(:deal) { create(:deal, account: account, assignee: agent) }
+      let(:assigner) { create(:user, account: account) }
+      let(:notification) do
+        create(:notification, notification_type: :deal_assignment, user: agent, account: account, primary_actor: deal, secondary_actor: assigner)
+      end
+
+      before do
+        notification_setting = agent.notification_settings.find_by(account_id: account.id)
+        notification_setting.selected_email_flags = [:email_deal_assignment]
+        notification_setting.save!
+        allow(AgentNotifications::DealNotificationsMailer).to receive(:with).and_return(mailer)
+        allow(mailer).to receive(:public_send).and_return(mailer_action)
+        allow(mailer_action).to receive(:deliver_later)
+      end
+
+      it 'sends the deal email' do
+        described_class.new(notification: notification).perform
+
+        expect(mailer).to have_received(:public_send).with('deal_assignment', deal, agent, assigner)
+      end
+    end
+
     context 'when user is not subscribed to notification type' do
       before do
         notification_setting = agent.notification_settings.find_by(account_id: account.id)

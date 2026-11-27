@@ -790,6 +790,37 @@ describe('#actions', () => {
   });
 });
 
+describe('#editMessage', () => {
+  it('sends the new text and stores the returned message', async () => {
+    axios.patch.mockResolvedValue({
+      data: { id: 2, content: 'texto certo' },
+    });
+    await actions.editMessage(
+      { commit },
+      { conversationId: 1, messageId: 2, content: 'texto certo' }
+    );
+    expect(axios.patch).toHaveBeenCalledWith(
+      '/api/v1/conversations/1/messages/2/edit',
+      { content: 'texto certo' }
+    );
+    expect(commit.mock.calls).toEqual([
+      [types.ADD_MESSAGE, { id: 2, content: 'texto certo' }],
+    ]);
+  });
+
+  it('keeps the API error so the dialog can explain the refusal', async () => {
+    const error = { response: { data: { error: 'too late' } } };
+    axios.patch.mockRejectedValue(error);
+    await expect(
+      actions.editMessage(
+        { commit },
+        { conversationId: 1, messageId: 2, content: 'texto certo' }
+      )
+    ).rejects.toBe(error);
+    expect(commit.mock.calls).toEqual([]);
+  });
+});
+
 describe('#deleteMessage', () => {
   it('sends correct actions if API is success', async () => {
     const [conversationId, messageId] = [1, 1];

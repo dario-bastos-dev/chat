@@ -68,4 +68,33 @@ describe('InboxCard', () => {
     expect(wrapper.get(SENDER_NAME).text()).toBe(`${name}:`);
     expect(messageText(wrapper)).toBe(`${name}: ${message}`);
   });
+
+  describe('when the notification is about a deal', () => {
+    const dealItem = {
+      primaryActorType: 'Deal',
+      notificationType: 'deal_assignment',
+      pushMessageBody: 'Ana: Plano anual',
+      primaryActor: {
+        dealId: 7,
+        pipelineId: 3,
+        title: 'Plano anual',
+        contact: { name: 'Ana', thumbnail: '' },
+      },
+    };
+
+    it('shows the deal contact as the avatar', () => {
+      const wrapper = mountCard(dealItem);
+
+      expect(wrapper.findComponent({ name: 'Avatar' }).props('name')).toBe(
+        'Ana'
+      );
+    });
+
+    it('does not show the inbox icon a conversation card shows', () => {
+      const inboxIcon = '[class*="rounded-full bg-n-alpha-2"]';
+
+      expect(mountCard().find(inboxIcon).exists()).toBe(true);
+      expect(mountCard(dealItem).find(inboxIcon).exists()).toBe(false);
+    });
+  });
 });

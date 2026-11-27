@@ -296,6 +296,26 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
     it 'never rewrites a message belonging to another inbox' do
       expect { service.perform }.not_to(change { foreign_message.reload.content })
     end
+
+    context 'when the edited message is in this inbox' do
+      let!(:original) { create(:message, inbox: inbox, account: inbox.account, source_id: 'wamid-original', content: 'original text') }
+
+      it 'replaces the text and keeps the previous one, without a suffix' do
+        service.perform
+
+        original.reload
+        expect(original.content).to eq('edited text')
+        expect(original.content_attributes['edit_history'].pluck('content')).to eq(['original text'])
+      end
+
+      it 'ignores the echo of an edit already applied from the dashboard' do
+        original.update!(content: 'edited text')
+
+        service.perform
+
+        expect(original.reload.content_attributes['edit_history']).to be_nil
+      end
+    end
   end
 
   describe 'attachments' do

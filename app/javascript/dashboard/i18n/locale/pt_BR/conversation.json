@@ -252,6 +252,34 @@
       "EMPTY": "O grupo ainda não informou seus membros",
       "ERROR": "Não foi possível abrir a conversa privada"
     },
+    "WHATSAPP_GROUP": {
+      "TAB_CONVERSATION": "Conversa",
+      "TAB_GROUP": "Grupo do WhatsApp",
+      "INBOX_LABEL": "Via:",
+      "NAME_LABEL": "Nome:",
+      "NAME_PLACEHOLDER": "Nome do grupo",
+      "MEMBERS_LABEL": "Membros:",
+      "MEMBERS_PLACEHOLDER": "Busque contatos ou digite um número começando com +",
+      "DESCRIPTION_LABEL": "Descrição:",
+      "DESCRIPTION_PLACEHOLDER": "Opcional",
+      "MESSAGE_PLACEHOLDER": "Primeira mensagem para o grupo (opcional)",
+      "DISCARD": "Descartar",
+      "CREATE": "Criar grupo",
+      "CREATED": "O grupo foi criado",
+      "CREATE_ERROR": "Não foi possível criar o grupo. Tente novamente.",
+      "OPEN_GROUP": "Abrir o grupo",
+      "NOT_ADDED_DESCRIPTION": "O WhatsApp não deixou adicionar estas pessoas, normalmente pelas configurações de privacidade delas. Você pode enviar o link de convite no privado.",
+      "SEND_INVITE": "Enviar link de convite",
+      "INVITE_SENT": "Convite enviado",
+      "INVITE_ERROR": "Não foi possível enviar o link de convite",
+      "ADD_MEMBERS": "Adicionar membros",
+      "ADD_MEMBERS_TITLE": "Adicionar membros ao grupo",
+      "ADD_MEMBERS_DESCRIPTION": "Escolha contatos ou digite números no formato internacional completo.",
+      "MEMBERS_ADDED": "{count} pessoa adicionada ao grupo | {count} pessoas adicionadas ao grupo",
+      "ALREADY_MEMBERS": "{count} pessoa já estava no grupo | {count} pessoas já estavam no grupo",
+      "ADD_MEMBERS_ERROR": "Não foi possível adicionar os membros. Tente novamente.",
+      "DONE": "Concluir"
+    },
     "GROUP_MENTION": {
       "EVERYONE": "Todos",
       "EVERYONE_INFO": "Notificar todos os membros do grupo",
@@ -496,8 +524,13 @@
       "REMOVE": "Excluir",
       "ASSIGN": "Atribuir"
     },
+    "EDITED": {
+      "LABEL": "Editada",
+      "TOOLTIP": "Antes da edição: {content}"
+    },
     "CONTEXT_MENU": {
       "COPY": "Copiar",
+      "EDIT": "Editar",
       "REPLY_TO": "Responder mensagem",
       "FORWARD_EMAIL": "Encaminhar e-mail",
       "DELETE": "Excluir",
@@ -510,6 +543,13 @@
         "MESSAGE": "Você não pode desfazer essa ação",
         "DELETE": "Excluir",
         "CANCEL": "Cancelar"
+      },
+      "EDIT_MESSAGE": {
+        "TITLE": "Editar mensagem",
+        "DESCRIPTION": "O contato vê o novo texto no WhatsApp. Só é possível editar até 15 minutos depois do envio.",
+        "SUBMIT": "Salvar",
+        "SUCCESS": "Mensagem editada",
+        "ERROR": "Não foi possível editar esta mensagem. Tente novamente."
       },
       "REPORT_MESSAGE": {
         "LABEL": "Reportar mensagem",

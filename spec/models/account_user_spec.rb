@@ -15,6 +15,13 @@ RSpec.describe AccountUser do
       expect(account_user.user.notification_settings.first.email_conversation_creation?).to be(false)
       expect(account_user.user.notification_settings.first.email_conversation_assignment?).to be(true)
     end
+
+    it 'turns on deal assignment email and push by default' do
+      setting = account_user.user.notification_settings.first
+
+      expect(setting.email_deal_assignment?).to be(true)
+      expect(setting.push_deal_assignment?).to be(true)
+    end
   end
 
   describe 'work preferences' do

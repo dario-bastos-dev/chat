@@ -1,8 +1,16 @@
 class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::Conversations::BaseController
   before_action :ensure_api_inbox, only: :update
 
+  rescue_from CustomExceptions::MessageEditError do |error|
+    render json: { error: error.message }, status: error.http_status
+  end
+
   def index
     @messages = message_finder.perform
+  end
+
+  def edit
+    @message = Messages::EditService.new(message: message, content: params.require(:content)).perform
   end
 
   def create

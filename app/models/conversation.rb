@@ -65,6 +65,7 @@ class Conversation < ApplicationRecord
   include SortHandler
   include PushDataHelper
   include ConversationMuteHelpers
+  include CustomAttributeFiles
 
   # How long a tapped CSAT flow button keeps silencing repeats of the same answer after the flow has
   # been answered. WhatsApp keeps the buttons tappable, so a second tap is a repeat, not a new message.
@@ -171,6 +172,13 @@ class Conversation < ApplicationRecord
   # handling it, so no bot takes it over.
   def opened_from_whatsapp_group?
     additional_attributes&.dig('origin_group').present?
+  end
+
+  # The contact_inbox source_id is the address WhatsApp actually uses for this chat, and it is the
+  # only one that always exists: a group has no phone number, and neither does a contact known so
+  # far only by its LID.
+  def whatsapp_chat_id
+    contact_inbox&.source_id.presence || contact.phone_number
   end
 
   # Be aware: The precision of created_at and last_activity_at may differ from Ruby's Time precision.
@@ -479,10 +487,18 @@ class Conversation < ApplicationRecord
       CONVERSATION_RESOLVED => -> { saved_change_to_status? && resolved? },
       CONVERSATION_STATUS_CHANGED => -> { saved_change_to_status? },
       CONVERSATION_READ => -> { saved_change_to_contact_last_seen_at? },
-      CONVERSATION_CONTACT_CHANGED => -> { saved_change_to_contact_id? }
+      CONVERSATION_CONTACT_CHANGED => -> { saved_change_to_contact_id? },
+      CONVERSATION_GROUP_PARTICIPANTS_UPDATED => -> { saved_change_to_group_participants_version? }
     }.each do |event, condition|
       condition.call && dispatcher_dispatch(event, status_change)
     end
+  end
+
+  # WhatsApp bumps the version whenever a group's members change, so the value, not the key being
+  # there, is what tells a roster update apart from any other write to additional_attributes.
+  def saved_change_to_group_participants_version?
+    before, after = Array(previous_changes['additional_attributes'])
+    before.to_h['group_participants_version'] != after.to_h['group_participants_version']
   end
 
   def dispatcher_dispatch(event_name, changed_attributes = nil)

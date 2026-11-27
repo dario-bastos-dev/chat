@@ -44,6 +44,24 @@ describe('#InboxesAPI', () => {
       expect(axiosMock.delete).toHaveBeenCalledWith('/api/v1/inboxes/2/avatar');
     });
 
+    it('#createWhatsappGroup', () => {
+      inboxesAPI.createWhatsappGroup(2, {
+        name: 'Obra ABC',
+        participants: ['+5527998999017'],
+        description: '',
+        message: 'Bem-vindos!',
+      });
+      expect(axiosMock.post).toHaveBeenCalledWith(
+        '/api/v1/inboxes/2/whatsapp_groups',
+        {
+          name: 'Obra ABC',
+          participants: ['+5527998999017'],
+          description: '',
+          message: 'Bem-vindos!',
+        }
+      );
+    });
+
     it('#syncTemplates', () => {
       inboxesAPI.syncTemplates(2);
       expect(axiosMock.post).toHaveBeenCalledWith(

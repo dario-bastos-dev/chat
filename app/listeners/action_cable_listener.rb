@@ -118,6 +118,10 @@ class ActionCableListener < BaseListener
     broadcast_to_inbox_members(event, CONVERSATION_CONTACT_CHANGED)
   end
 
+  def conversation_group_participants_updated(event)
+    broadcast_to_inbox_members(event, CONVERSATION_GROUP_PARTICIPANTS_UPDATED)
+  end
+
   def contact_created(event)
     contact, account = extract_contact_and_account(event)
     broadcast(account, [account_token(account)], CONTACT_CREATED, contact.push_event_data)

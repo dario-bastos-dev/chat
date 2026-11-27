@@ -130,4 +130,84 @@ RSpec.describe Deal do
       expect(payload[:changed_attributes]['value'].map(&:class)).not_to include(BigDecimal)
     end
   end
+
+  describe 'assignee changed event' do
+    let(:agent) { create(:user, account: account) }
+    let(:assigner) { create(:user, account: account) }
+    let(:events) { [] }
+
+    before do
+      allow(Rails.configuration.dispatcher).to receive(:dispatch) do |name, _ts, data|
+        events << data if name == 'deal.assignee_changed'
+      end
+    end
+
+    it 'is notifiable when someone else assigns the deal' do
+      deal = build_deal
+      Current.user = assigner
+
+      deal.update!(assignee: agent)
+
+      expect(events.size).to eq(1)
+      expect(events.first).to include(deal: deal, notifiable_assignee_change: true, performed_by: assigner)
+    ensure
+      Current.reset
+    end
+
+    it 'is notifiable when the system assigns the deal' do
+      deal = build_deal
+
+      deal.update!(assignee: agent)
+
+      expect(events.first[:notifiable_assignee_change]).to be(true)
+    end
+
+    it 'is notifiable when the deal is created already assigned to someone else' do
+      Current.user = assigner
+
+      build_deal(assignee: agent)
+
+      expect(events.first[:notifiable_assignee_change]).to be(true)
+    ensure
+      Current.reset
+    end
+
+    it 'is not notifiable when the agent assigns the deal to themselves' do
+      deal = build_deal
+      Current.user = agent
+
+      deal.update!(assignee: agent)
+
+      expect(events.first[:notifiable_assignee_change]).to be(false)
+    ensure
+      Current.reset
+    end
+
+    it 'is not notifiable when the assignee is removed' do
+      deal = build_deal(assignee: agent)
+      events.clear
+
+      deal.update!(assignee: nil)
+
+      expect(events.first[:notifiable_assignee_change]).to be(false)
+    end
+
+    it 'is not notifiable for imported deals' do
+      deal = build(:deal, account: account, pipeline: pipeline, stage: entry_stage, contact: contact, assignee: agent)
+      deal.skip_assignee_notification = true
+
+      deal.save!
+
+      expect(events.first[:notifiable_assignee_change]).to be(false)
+    end
+
+    it 'is not dispatched when the assignee does not change' do
+      deal = build_deal(assignee: agent)
+      events.clear
+
+      deal.update!(title: 'Renamed')
+
+      expect(events).to be_empty
+    end
+  end
 end

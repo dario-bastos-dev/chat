@@ -256,6 +256,34 @@
       "EMPTY": "The group has not reported its members yet",
       "ERROR": "Could not open the private conversation"
     },
+    "WHATSAPP_GROUP": {
+      "TAB_CONVERSATION": "Conversation",
+      "TAB_GROUP": "WhatsApp group",
+      "INBOX_LABEL": "Via:",
+      "NAME_LABEL": "Name:",
+      "NAME_PLACEHOLDER": "Name of the group",
+      "MEMBERS_LABEL": "Members:",
+      "MEMBERS_PLACEHOLDER": "Search contacts, or type a number starting with +",
+      "DESCRIPTION_LABEL": "Description:",
+      "DESCRIPTION_PLACEHOLDER": "Optional",
+      "MESSAGE_PLACEHOLDER": "First message to the group (optional)",
+      "DISCARD": "Discard",
+      "CREATE": "Create group",
+      "CREATED": "The group was created",
+      "CREATE_ERROR": "Could not create the group. Please try again.",
+      "OPEN_GROUP": "Open the group",
+      "NOT_ADDED_DESCRIPTION": "WhatsApp did not let these people be added, usually because of their privacy settings. You can send them the invite link privately.",
+      "SEND_INVITE": "Send invite link",
+      "INVITE_SENT": "Invite sent",
+      "INVITE_ERROR": "Could not send the invite link",
+      "ADD_MEMBERS": "Add members",
+      "ADD_MEMBERS_TITLE": "Add members to the group",
+      "ADD_MEMBERS_DESCRIPTION": "Pick contacts, or type numbers in full international form.",
+      "MEMBERS_ADDED": "{count} person added to the group | {count} people added to the group",
+      "ALREADY_MEMBERS": "{count} person was already in the group | {count} people were already in the group",
+      "ADD_MEMBERS_ERROR": "Could not add the members. Please try again.",
+      "DONE": "Done"
+    },
     "GROUP_MENTION": {
       "EVERYONE": "Everyone",
       "EVERYONE_INFO": "Notify every member of the group",
@@ -507,8 +535,13 @@
       "REMOVE": "Remove",
       "ASSIGN": "Assign"
     },
+    "EDITED": {
+      "LABEL": "Edited",
+      "TOOLTIP": "Before editing: {content}"
+    },
     "CONTEXT_MENU": {
       "COPY": "Copy",
+      "EDIT": "Edit",
       "REPLY_TO": "Reply to this message",
       "FORWARD_EMAIL": "Forward email",
       "DELETE": "Delete",
@@ -521,6 +554,13 @@
         "MESSAGE": "You cannot undo this action",
         "DELETE": "Delete",
         "CANCEL": "Cancel"
+      },
+      "EDIT_MESSAGE": {
+        "TITLE": "Edit message",
+        "DESCRIPTION": "The contact sees the new text on WhatsApp. Editing is only possible within 15 minutes of sending.",
+        "SUBMIT": "Save",
+        "SUCCESS": "Message edited",
+        "ERROR": "Could not edit this message. Please try again."
       },
       "REPORT_MESSAGE": {
         "LABEL": "Report message",

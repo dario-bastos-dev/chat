@@ -1,5 +1,9 @@
 import axios from 'axios';
-import { uploadExternalImage, uploadFile } from '../uploadHelper';
+import {
+  uploadCustomAttributeFile,
+  uploadExternalImage,
+  uploadFile,
+} from '../uploadHelper';
 
 global.axios = axios;
 vi.mock('axios');
@@ -7,6 +11,30 @@ vi.mock('axios');
 describe('Upload Helpers', () => {
   afterEach(() => {
     axios.post.mockReset();
+  });
+
+  describe('uploadCustomAttributeFile', () => {
+    it('posts the file to the custom attribute files endpoint', async () => {
+      const mockFile = new File(['document'], 'rg.pdf', {
+        type: 'application/pdf',
+      });
+      axios.post.mockResolvedValueOnce({
+        data: { file_url: 'https://example.com/rg.pdf', blob_id: 'blob123' },
+      });
+
+      const result = await uploadCustomAttributeFile(mockFile, '1602');
+
+      expect(axios.post).toHaveBeenCalledWith(
+        '/api/v1/accounts/1602/custom_attribute_files',
+        expect.any(FormData),
+        { headers: { 'Content-Type': 'multipart/form-data' } }
+      );
+      expect(axios.post.mock.calls[0][1].get('attachment')).toBe(mockFile);
+      expect(result).toEqual({
+        fileUrl: 'https://example.com/rg.pdf',
+        blobId: 'blob123',
+      });
+    });
   });
 
   describe('uploadFile', () => {

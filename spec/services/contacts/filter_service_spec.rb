@@ -354,6 +354,31 @@ describe Contacts::FilterService do
     end
 
     context 'with custom attributes' do
+      it 'filters contacts that have a file attribute uploaded' do
+        create(:custom_attribute_definition,
+               attribute_key: 'identity_document',
+               account: account,
+               attribute_model: 'contact_attribute',
+               attribute_display_type: 'file')
+        el_contact.update!(
+          custom_attributes: el_contact.custom_attributes.merge(
+            'identity_document' => { 'file_url' => 'https://example.com/rg.pdf', 'file_name' => 'rg.pdf' }
+          )
+        )
+        params[:payload] = [
+          {
+            attribute_key: 'identity_document',
+            filter_operator: 'is_present',
+            values: [],
+            query_operator: nil
+          }.with_indifferent_access
+        ]
+
+        result = filter_service.new(account, first_user, params).perform
+
+        expect(result[:contacts]).to contain_exactly(el_contact)
+      end
+
       it 'filter by custom_attributes and labels' do
         params[:payload] = [
           {

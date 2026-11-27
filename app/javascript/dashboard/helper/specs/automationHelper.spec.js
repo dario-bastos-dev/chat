@@ -14,6 +14,30 @@ import {
 } from './fixtures/automationFixtures';
 import { AUTOMATIONS } from 'dashboard/routes/dashboard/settings/automation/constants';
 
+describe('generateCustomAttributeTypes', () => {
+  it('leaves out file attributes, which have no condition input', () => {
+    const attributes = [
+      {
+        attribute_key: 'order_id',
+        attribute_display_name: 'Order Id',
+        attribute_display_type: 'text',
+      },
+      {
+        attribute_key: 'identity_document',
+        attribute_display_name: 'Identity document',
+        attribute_display_type: 'file',
+      },
+    ];
+
+    const result = helpers.generateCustomAttributeTypes(
+      attributes,
+      'contact_attribute'
+    );
+
+    expect(result.map(attribute => attribute.key)).toEqual(['order_id']);
+  });
+});
+
 describe('getCustomAttributeInputType', () => {
   it('returns the attribute input type', () => {
     expect(helpers.getCustomAttributeInputType('date')).toEqual('date');

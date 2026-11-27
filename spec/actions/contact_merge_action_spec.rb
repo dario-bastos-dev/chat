@@ -23,6 +23,36 @@ describe ContactMergeAction do
   end
 
   describe '#perform' do
+    context 'when the mergee contact holds file attributes' do
+      def upload_file_value
+        blob = ActiveStorage::Blob.create_and_upload!(
+          io: StringIO.new('document'), filename: 'rg.pdf', content_type: 'application/pdf',
+          metadata: { CustomAttributeFiles::BLOB_ACCOUNT_KEY => account.id }
+        )
+        [blob, { 'file_url' => 'https://example.com/rg.pdf', 'file_name' => 'rg.pdf', 'blob_id' => blob.signed_id }]
+      end
+
+      let!(:inherited_file) { upload_file_value }
+      let!(:dropped_file) { upload_file_value }
+      let!(:base_file) { upload_file_value }
+
+      before do
+        base_contact.update!(custom_attributes: base_contact.custom_attributes.merge('contract' => base_file.last))
+        mergee_contact.update!(
+          custom_attributes: mergee_contact.custom_attributes.merge('identity_document' => inherited_file.last, 'contract' => dropped_file.last)
+        )
+      end
+
+      it 'keeps the file the base contact inherits and purges the one the merge drops' do
+        contact_merge
+
+        expect(ActiveStorage::PurgeJob).to have_been_enqueued.with(dropped_file.first)
+        expect(ActiveStorage::PurgeJob).not_to have_been_enqueued.with(inherited_file.first)
+        expect(ActiveStorage::PurgeJob).not_to have_been_enqueued.with(base_file.first)
+        expect(base_contact.reload.custom_attributes).to include('identity_document' => inherited_file.last, 'contract' => base_file.last)
+      end
+    end
+
     it 'deletes mergee_contact' do
       contact_merge
       expect { mergee_contact.reload }.to raise_error(ActiveRecord::RecordNotFound)

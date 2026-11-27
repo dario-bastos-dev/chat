@@ -77,6 +77,11 @@ pt_BR:
     sessions:
       cannot_revoke_current: Você não pode revogar a sessão atual.
   errors:
+    message_edit:
+      blank_content: 'A mensagem editada não pode ficar vazia.'
+      not_editable: 'Só é possível editar mensagens de texto enviadas ao WhatsApp pelo Evolution GO.'
+      window_expired: 'O WhatsApp só permite editar uma mensagem até 15 minutos depois do envio.'
+      provider_failed: 'O WhatsApp não aceitou a edição. Verifique a conexão da caixa de entrada e tente novamente.'
     notification_subscription:
       voip_attributes_required: Uma assinatura push VoIP precisa de um device_id e um push_token
     account:
@@ -194,6 +199,17 @@ pt_BR:
           not_claimed: 'A ligação precisa ser assumida antes de ser atendida.'
           answer_failed: 'O Evolution GO não conseguiu atender a ligação. Quem ligou pode ter desligado.'
           reject_failed: 'O Evolution GO não conseguiu recusar a ligação. Tente novamente.'
+        groups:
+          groups_unsupported: 'Os grupos do WhatsApp só estão disponíveis em caixas de entrada Evolution GO.'
+          groups_disabled: 'Os grupos estão desligados nesta caixa de entrada. Ligue-os antes nas configurações da caixa de entrada.'
+          instance_not_configured: 'A instância do Evolution GO desta caixa de entrada não está configurada. Reconecte a caixa de entrada e tente novamente.'
+          api_error: 'O WhatsApp recusou o pedido: %{error}'
+          not_admin: 'Só os administradores podem adicionar pessoas a este grupo, e este número não é um deles.'
+          name_required: 'Dê um nome ao grupo.'
+          name_too_long: 'O nome do grupo pode ter no máximo %{count} caracteres.'
+          participants_required: 'Adicione pelo menos uma pessoa ao grupo.'
+          too_many_participants: 'Adicione no máximo %{count} pessoas por vez. Envie o link de convite para as demais.'
+          invalid_number: 'Número de WhatsApp inválido: %{number}. Use o número completo, com DDI e DDD.'
       message_outside_messaging_window: 'A mensagem não foi enviada porque a janela de atendimento de 24 horas do WhatsApp foi encerrada e nenhum parâmetro de modelo foi fornecido. Envie uma mensagem de modelo aprovada.'
       authentication_template_requires_phone: 'Os modelos de autenticação exigem um número de telefone do WhatsApp e não podem ser enviados a um contato que tenha apenas BSUID.'
       template_category_required_for_bsuid: 'Não foi possível verificar a categoria do modelo para este contato que tem apenas BSUID.'
@@ -358,11 +374,22 @@ pt_BR:
       sla_missed_next_response: 'Meta de SLA de Próxima Resposta não alcançada para a conversa (#%{display_id})'
       sla_missed_resolution: 'Meta de SLA de Resolução não alcançada para a conversa (#%{display_id})'
       voice_call_missed: 'Chamada perdida · %{inbox_name}'
+      deal_assignment: 'O negócio "%{title}" foi atribuído a você'
+    open_in_browser: 'Abra no navegador para ver os detalhes.'
+    deal_assignment_email:
+      subject: '%{name}, o negócio "%{title}" foi atribuído a você'
+      greeting: 'Olá, %{name},'
+      intro: 'Um negócio foi atribuído a você.'
+      intro_by: '%{assigner} atribuiu um negócio a você.'
+      details: 'Funil: %{pipeline} · Etapa: %{stage}'
+      contact: 'Contato: %{name}'
+      action: 'Abrir o negócio'
     attachment: 'Anexo'
     no_content: 'Sem conteúdo'
   conversations:
     whatsapp:
       group_default_name: 'Grupo do WhatsApp (%{id})'
+      group_invite_message: "Você foi convidado para entrar no grupo do WhatsApp %{group_name}: %{link}"
     captain:
       handoff: 'Transferindo para que outro agente dê assistência.'
     messages:
@@ -371,7 +398,6 @@ pt_BR:
       instagram_shared_story_content: 'Story compartilhado'
       instagram_shared_post_content: 'Post compartilhado'
       deleted: Esta mensagem foi excluída
-      edited_suffix: "\n\n_(Editada)_"
       whatsapp:
         list_button_label: 'Escolha um item'
         call_permission_request_body: 'Gostaríamos de ligar para você em relação à sua conversa.'
@@ -388,6 +414,10 @@ pt_BR:
       group_participant_conversation:
         opened_in_group: '%{user_name} abriu uma conversa privada com %{participant_name}'
         opened_from_group: '%{user_name} abriu esta conversa privada a partir do grupo %{group_name}'
+      whatsapp_group:
+        created: '%{user_name} criou este grupo'
+        participants_added: '%{user_name} adicionou %{participants} ao grupo'
+        description_failed: 'Não foi possível definir a descrição do grupo: %{error}'
       captain:
         resolved: 'A conversa foi marcada como resolvida por %{user_name} por inatividade'
         resolved_with_reason: 'A conversa foi marcada como resolvida por %{user_name} (%{reason})'
@@ -718,6 +748,10 @@ pt_BR:
   deals:
     activity:
       redistributed: 'Negócio transferido para %{agent_name} junto com a conversa #%{conversation_id} na redistribuição.'
+  campaigns:
+    recipients:
+      skipped:
+        missing_phone_number: 'Contato sem número de telefone'
   agent_capacity_policy:
     inbox_already_assigned: 'A caixa de entrada já foi atribuída a esta política'
   portals:
@@ -1033,6 +1067,7 @@ pt_BR:
         sla_missed_next_response: 'Uma conversa perde o SLA da próxima resposta'
         sla_missed_resolution: 'Uma conversa perde o SLA de resolução'
         voice_call_missed: 'Uma chamada que tocou para o usuário foi perdida'
+        deal_assignment: 'Um negócio é atribuído ao usuário'
       push:
         real_push_warning: 'Isso envia uma notificação push real para cada dispositivo selecionado. Use somente ao diagnosticar um problema relatado.'
         title_label: 'Título'

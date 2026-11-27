@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useToggle } from '@vueuse/core';
+import { useRouter } from 'vue-router';
 import { useStoreGetters, useMapGetter } from 'dashboard/composables/store';
 
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
@@ -12,10 +13,12 @@ import ConfirmDeleteCampaignDialog from 'dashboard/components-next/Campaigns/Pag
 import WhatsAppCampaignEmptyState from 'dashboard/components-next/Campaigns/EmptyState/WhatsAppCampaignEmptyState.vue';
 
 const { t } = useI18n();
+const router = useRouter();
 const getters = useStoreGetters();
 
 const selectedCampaign = ref(null);
-const [showWhatsAppLiteCampaignDialog, toggleWhatsAppLiteCampaignDialog] = useToggle();
+const [showWhatsAppLiteCampaignDialog, toggleWhatsAppLiteCampaignDialog] =
+  useToggle();
 
 const uiFlags = useMapGetter('campaigns/getUIFlags');
 const isFetchingCampaigns = computed(() => uiFlags.value.isFetching);
@@ -34,6 +37,13 @@ const hasNoWhatsAppLiteCampaigns = computed(
 const handleDelete = campaign => {
   selectedCampaign.value = campaign;
   confirmDeleteCampaignDialogRef.value.dialogRef.open();
+};
+
+const handleAnalytics = campaign => {
+  router.push({
+    name: 'campaigns_whatsapp_lite_analytics',
+    params: { campaignId: campaign.id },
+  });
 };
 </script>
 
@@ -60,6 +70,7 @@ const handleDelete = campaign => {
       v-else-if="!hasNoWhatsAppLiteCampaigns"
       :campaigns="WhatsAppLiteCampaigns"
       @delete="handleDelete"
+      @analytics="handleAnalytics"
     />
     <WhatsAppCampaignEmptyState
       v-else

@@ -53,6 +53,22 @@ describe('#Pre chat Helpers', () => {
     });
   });
   describe('getCustomFields', () => {
+    it('leaves out file attributes, which the pre-chat form cannot upload', () => {
+      expect(
+        getCustomFields({
+          standardFields: { pre_chat_fields: [] },
+          customAttributes: [
+            {
+              attribute_key: 'identity_document',
+              attribute_display_name: 'Identity document',
+              attribute_display_type: 'file',
+              attribute_model: 'contact_attribute',
+            },
+          ],
+        })
+      ).toEqual([]);
+    });
+
     it('should return correct custom fields', () => {
       expect(
         getCustomFields({

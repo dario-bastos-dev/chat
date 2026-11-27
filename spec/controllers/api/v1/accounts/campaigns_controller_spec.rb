@@ -274,4 +274,67 @@ RSpec.describe 'Campaigns API', type: :request do
       end
     end
   end
+
+  describe 'POST /api/v1/accounts/{account.id}/campaigns/audience_estimate' do
+    let(:agent) { create(:user, account: account, role: :agent) }
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:inbox) { create(:inbox, account: account) }
+    let(:vip) { create(:label, account: account) }
+    let(:pipeline) { create(:pipeline, account: account) }
+    let(:proposal) { create(:stage, pipeline: pipeline, position: 1) }
+    let(:negotiation) { create(:stage, pipeline: pipeline, position: 2) }
+
+    before do
+      vip_in_proposal = create(:contact, account: account)
+      vip_in_proposal.update_labels([vip.title])
+      create(:deal, account: account, contact: vip_in_proposal, pipeline: pipeline, stage: proposal)
+      create(:deal, account: account, pipeline: pipeline, stage: proposal)
+      create(:deal, account: account, pipeline: pipeline, stage: negotiation)
+    end
+
+    def estimate(user, params)
+      post "/api/v1/accounts/#{account.id}/campaigns/audience_estimate",
+           headers: user.create_new_auth_token,
+           params: params,
+           as: :json
+    end
+
+    it 'returns unauthorized for agents' do
+      estimate(agent, stage_ids: [proposal.id])
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'counts the contacts with a deal in the selected stages' do
+      # The campaign forms send the empty label list along with the stages.
+      estimate(administrator, target_type: 'contacts', label_ids: [], stage_ids: [proposal.id])
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['count']).to eq(2)
+    end
+
+    it 'counts only the contacts matching both the labels and the stages' do
+      estimate(administrator, target_type: 'contacts', label_ids: [vip.id], stage_ids: [proposal.id, negotiation.id])
+
+      expect(response.parsed_body['count']).to eq(1)
+    end
+
+    it 'counts nobody when the audience is empty' do
+      estimate(administrator, inbox_id: inbox.id, target_type: 'contacts')
+
+      expect(response.parsed_body['count']).to eq(0)
+    end
+
+    it 'rejects ids that are not sent as a list' do
+      estimate(administrator, target_type: 'contacts', label_ids: vip.id.to_s)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects a list of stages that holds something other than ids' do
+      estimate(administrator, target_type: 'contacts', stage_ids: [{ id: proposal.id }])
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
 end
