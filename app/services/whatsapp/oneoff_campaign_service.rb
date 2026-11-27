@@ -47,6 +47,7 @@ class Whatsapp::OneoffCampaignService
 
     if contact.phone_number.blank?
       Rails.logger.info "Skipping contact #{contact.name} - no phone number"
+      record_skipped_without_phone(contact)
       return
     end
 
@@ -121,6 +122,10 @@ class Whatsapp::OneoffCampaignService
     Rails.logger.info "Campaign #{campaign.id} processing completed"
   end
 
+  def record_skipped_without_phone(contact)
+    Campaigns::SkippedRecipientService.new(campaign: campaign, contact: contact, reason: :missing_phone_number).perform
+  end
+
   def process_conversation(conversation)
     contact = conversation.contact
     to_phone = conversation.contact_inbox&.source_id.presence || contact.phone_number
@@ -128,6 +133,7 @@ class Whatsapp::OneoffCampaignService
 
     if to_phone.blank?
       Rails.logger.info "Skipping conversation #{conversation.id} - no phone number"
+      record_skipped_without_phone(contact)
       return
     end
 

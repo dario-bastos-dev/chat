@@ -84,9 +84,19 @@ const inboxIcon = computed(() => {
   );
 });
 
+// WhatsApp and WhatsApp Lite campaigns share this page; each route names the list it came from.
+const campaignListRoute = computed(() => route.meta?.campaignListRoute);
+const isWhatsAppLite = computed(
+  () => campaignListRoute.value === 'campaigns_whatsapp_lite_index'
+);
+
 const breadcrumbItems = computed(() => [
   { label: t('CAMPAIGN.WHATSAPP.ANALYTICS.BREADCRUMB.CAMPAIGNS') },
-  { label: t('CAMPAIGN.WHATSAPP.ANALYTICS.BREADCRUMB.WHATSAPP') },
+  {
+    label: isWhatsAppLite.value
+      ? t('CAMPAIGN.WHATSAPP.ANALYTICS.BREADCRUMB.WHATSAPP_LITE')
+      : t('CAMPAIGN.WHATSAPP.ANALYTICS.BREADCRUMB.WHATSAPP'),
+  },
   { label: campaignTitle.value },
 ]);
 
@@ -273,7 +283,7 @@ const handlePageChange = page => {
 };
 
 const goToCampaigns = () => {
-  router.push({ name: 'campaigns_whatsapp_index' });
+  router.push({ name: campaignListRoute.value });
 };
 
 // The page is kept alive by the campaigns route view, so the campaign id is the

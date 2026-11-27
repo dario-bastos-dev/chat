@@ -150,3 +150,35 @@ describe('campaign analytics completion', () => {
     }
   );
 });
+
+describe('campaign analytics of a WhatsApp Lite campaign', () => {
+  it('labels the breadcrumb and goes back to the WhatsApp Lite list', async () => {
+    const push = vi.fn();
+    useMapGetter.mockReturnValue(
+      ref([{ id: 1, title: 'Promo', campaign_status: 'completed' }])
+    );
+    useStore.mockReturnValue({ dispatch: vi.fn() });
+    useRoute.mockReturnValue({
+      params: { campaignId: '1' },
+      meta: { campaignListRoute: 'campaigns_whatsapp_lite_index' },
+    });
+    useRouter.mockReturnValue({ push });
+    CampaignsAPI.analyticsMetrics.mockResolvedValue({ data: {} });
+    CampaignsAPI.analyticsContacts.mockResolvedValue({
+      data: { payload: [], meta: {} },
+    });
+
+    const wrapper = mount(Content, { shallow: true });
+    await flushPromises();
+
+    const layout = wrapper.findComponent({ name: 'CampaignAnalyticsLayout' });
+    expect(layout.props('breadcrumbItems')[1].label).toBe(
+      'CAMPAIGN.WHATSAPP.ANALYTICS.BREADCRUMB.WHATSAPP_LITE'
+    );
+    layout.vm.$emit('breadcrumbClick');
+    expect(push).toHaveBeenCalledWith({
+      name: 'campaigns_whatsapp_lite_index',
+    });
+    wrapper.unmount();
+  });
+});

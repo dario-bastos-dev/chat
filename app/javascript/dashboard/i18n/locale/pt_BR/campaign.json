@@ -277,7 +277,8 @@
         "PAGE_INFO": "Exibindo {startItem} - {endItem} de {totalItems} contatos",
         "BREADCRUMB": {
           "CAMPAIGNS": "Campanhas",
-          "WHATSAPP": "WhatsApp"
+          "WHATSAPP": "WhatsApp",
+          "WHATSAPP_LITE": "WhatsApp Lite"
         },
         "FILTERS": {
           "ALL": "Todos"

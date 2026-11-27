@@ -893,6 +893,10 @@ en:
   deals:
     activity:
       redistributed: 'Deal transferred to %{agent_name} along with conversation #%{conversation_id} during redistribution.'
+  campaigns:
+    recipients:
+      skipped:
+        missing_phone_number: 'Contact has no phone number'
   agent_capacity_policy:
     inbox_already_assigned: 'Inbox has already been assigned to this policy'
   portals:

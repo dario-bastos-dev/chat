@@ -718,6 +718,10 @@ pt_BR:
   deals:
     activity:
       redistributed: 'Negócio transferido para %{agent_name} junto com a conversa #%{conversation_id} na redistribuição.'
+  campaigns:
+    recipients:
+      skipped:
+        missing_phone_number: 'Contato sem número de telefone'
   agent_capacity_policy:
     inbox_already_assigned: 'A caixa de entrada já foi atribuída a esta política'
   portals:

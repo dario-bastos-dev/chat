@@ -75,7 +75,13 @@ const campaignsRoutes = {
         {
           path: 'whatsapp/:campaignId/analytics',
           name: 'campaigns_whatsapp_analytics',
-          meta,
+          meta: { ...meta, campaignListRoute: 'campaigns_whatsapp_index' },
+          component: WhatsAppCampaignAnalyticsPage,
+        },
+        {
+          path: 'whatsapp_lite/:campaignId/analytics',
+          name: 'campaigns_whatsapp_lite_analytics',
+          meta: { ...meta, campaignListRoute: 'campaigns_whatsapp_lite_index' },
           component: WhatsAppCampaignAnalyticsPage,
         },
         {

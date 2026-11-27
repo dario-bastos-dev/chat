@@ -18,16 +18,17 @@ const paywallKey = computed(() =>
 );
 const openBilling = () =>
   router.push(accountScopedRoute('billing_settings_index'));
+// The page stays alive after leaving, so only an analytics route, which names its campaign list, redirects.
 watch(
-  [() => route.name, currentAccount, canViewAnalytics, showPaywall],
-  ([routeName, account, canView, paywall]) => {
-    if (
-      routeName === 'campaigns_whatsapp_analytics' &&
-      account.id &&
-      !canView &&
-      !paywall
-    ) {
-      router.replace(accountScopedRoute('campaigns_whatsapp_index'));
+  [
+    () => route.meta?.campaignListRoute,
+    currentAccount,
+    canViewAnalytics,
+    showPaywall,
+  ],
+  ([campaignListRoute, account, canView, paywall]) => {
+    if (campaignListRoute && account.id && !canView && !paywall) {
+      router.replace(accountScopedRoute(campaignListRoute));
     }
   },
   { immediate: true }

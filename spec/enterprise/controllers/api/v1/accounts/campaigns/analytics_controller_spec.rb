@@ -52,6 +52,22 @@ RSpec.describe 'Campaign analytics API', type: :request do
       )
     end
 
+    it 'returns the metrics of a WhatsApp Lite campaign' do
+      lite_channel = create(:channel_whatsapp, account: account, provider: 'evolution_go',
+                                               provider_config: { 'instance_token' => 'token', 'instance_id' => 'id' },
+                                               validate_provider_config: false, sync_templates: false,
+                                               provider_instance_callbacks: false)
+      lite_campaign = create(:campaign, account: account, inbox: lite_channel.inbox, scheduled_at: 1.hour.ago)
+      CampaignRecipient.create!(account: account, campaign: lite_campaign, inbox: lite_channel.inbox, contact: read_contact,
+                                status: :read, source_id: 'EVOGO-read')
+
+      get "/api/v1/accounts/#{account.id}/campaigns/#{lite_campaign.display_id}/analytics/metrics",
+          headers: administrator.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('audience' => 1, 'sent' => 1, 'delivered' => 1, 'read' => 1)
+    end
+
     it 'requires the WhatsApp campaign feature' do
       account.disable_features!(:campaigns)
 

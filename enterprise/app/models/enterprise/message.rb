@@ -4,6 +4,7 @@ module Enterprise::Message
       has_one :call, class_name: 'Call', foreign_key: :message_id, dependent: :nullify, inverse_of: :message
 
       validate :validate_anonymous_caller_reply, on: :create
+      after_update_commit :sync_campaign_recipient, if: :campaign_delivery_progressed?
 
       scope :with_call, -> { includes(call: [:contact, { inbox: :channel }]) }
       # Scheduling and freshness checks must share this scope so an email auto reply cannot cancel a pending response.
@@ -30,6 +31,16 @@ module Enterprise::Message
   end
 
   private
+
+  # The campaign sender changes the message once the provider answers (its id, or a failure), and delivery
+  # receipts change it again; each of those is a step the campaign analytics count.
+  def campaign_delivery_progressed?
+    outgoing? && additional_attributes.to_h['campaign_id'].present? && (saved_change_to_source_id? || saved_change_to_status?)
+  end
+
+  def sync_campaign_recipient
+    Campaigns::SyncRecipientJob.perform_later(self)
+  end
 
   def validate_anonymous_caller_reply
     return if private? || voice_call? || (!outgoing? && !template?)
