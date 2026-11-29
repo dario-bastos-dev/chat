@@ -44,7 +44,8 @@
       "DEAL_TEAM_MANAGE": "Manage their own, unassigned and their team's deals",
       "DEAL_UNASSIGNED_MANAGE": "Manage unassigned deals and those assigned to them",
       "DEAL_OWN_MANAGE": "Manage only the deals assigned to them",
-      "PIPELINE_MANAGE": "Manage pipelines and stages"
+      "PIPELINE_MANAGE": "Manage pipelines and stages",
+      "CAMPAIGN_MANAGE": "Manage campaigns"
     },
     "FORM": {
       "NAME": {

@@ -13,6 +13,7 @@ import {
   PORTAL_PERMISSIONS,
   DEAL_PERMISSIONS,
   PIPELINE_PERMISSIONS,
+  CAMPAIGN_PERMISSIONS,
 } from 'dashboard/constants/permissions.js';
 
 export const routeIsAccessibleFor = (route, userPermissions = []) => {
@@ -33,6 +34,7 @@ export const defaultRedirectPage = (to, permissions) => {
     { permissions: [PORTAL_PERMISSIONS], path: 'portals' },
     { permissions: DEAL_PERMISSIONS, path: 'deals' },
     { permissions: [PIPELINE_PERMISSIONS], path: 'settings/pipelines' },
+    { permissions: [CAMPAIGN_PERMISSIONS], path: 'campaigns' },
   ];
 
   const route = permissionRoutes.find(({ permissions: routePermissions }) =>

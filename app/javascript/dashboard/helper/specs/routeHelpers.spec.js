@@ -56,6 +56,11 @@ describe('#defaultRedirectPage', () => {
     );
   });
 
+  it('should return campaigns for users with only the campaign permission', () => {
+    const permissions = ['campaign_manage', 'custom_role'];
+    expect(defaultRedirectPage(to, permissions)).toBe('accounts/2/campaigns');
+  });
+
   it('should keep contacts ahead of deals for users with both permissions', () => {
     const permissions = ['contact_manage', 'deal_manage', 'custom_role'];
     expect(defaultRedirectPage(to, permissions)).toBe('accounts/2/contacts');

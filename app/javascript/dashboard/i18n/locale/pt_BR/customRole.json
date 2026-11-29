@@ -44,7 +44,8 @@
       "DEAL_TEAM_MANAGE": "Gerenciar os seus negócios, os sem responsável e os da sua equipe",
       "DEAL_UNASSIGNED_MANAGE": "Gerenciar negócios sem responsável e os atribuídos a você",
       "DEAL_OWN_MANAGE": "Gerenciar apenas os negócios atribuídos a você",
-      "PIPELINE_MANAGE": "Gerenciar funis e etapas"
+      "PIPELINE_MANAGE": "Gerenciar funis e etapas",
+      "CAMPAIGN_MANAGE": "Gerenciar campanhas"
     },
     "FORM": {
       "NAME": {

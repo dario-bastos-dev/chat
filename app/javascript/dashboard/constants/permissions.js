@@ -11,6 +11,7 @@ export const AVAILABLE_CUSTOM_ROLE_PERMISSIONS = [
   'deal_unassigned_manage',
   'deal_own_manage',
   'pipeline_manage',
+  'campaign_manage',
 ];
 
 export const ROLES = ['agent', 'administrator'];
@@ -48,6 +49,8 @@ export const DEAL_PERMISSIONS = [
 ];
 
 export const PIPELINE_PERMISSIONS = 'pipeline_manage';
+
+export const CAMPAIGN_PERMISSIONS = 'campaign_manage';
 
 export const ASSIGNEE_TYPE_TAB_PERMISSIONS = {
   me: {

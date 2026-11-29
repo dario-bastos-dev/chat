@@ -19,6 +19,7 @@ const dummyCustomRolesData = [
       'knowledge_base_manage',
       'deal_manage',
       'pipeline_manage',
+      'campaign_manage',
     ],
   },
   {
