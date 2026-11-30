@@ -362,7 +362,8 @@ export default {
     isReplyButtonDisabled() {
       if (this.isEditorDisabled) return true;
       if (this.isATwitterInbox) return true;
-      if (this.hasAttachments || this.hasRecordedAudio) return false;
+      if (this.hasUnattachedRecording) return true;
+      if (this.hasAttachments) return false;
 
       return (
         this.isMessageEmpty ||
@@ -453,6 +454,12 @@ export default {
     },
     hasAttachments() {
       return this.attachedFiles.length;
+    },
+    hasUnattachedRecording() {
+      return (
+        this.hasRecordedAudio &&
+        !this.attachedFiles.some(file => file.isVoiceMessage)
+      );
     },
     showAudioRecorder() {
       return !this.isOnPrivateNote && this.showFileUpload;
