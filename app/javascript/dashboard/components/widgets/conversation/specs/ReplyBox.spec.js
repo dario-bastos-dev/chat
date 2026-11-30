@@ -638,6 +638,138 @@ describe('ReplyBox', () => {
     });
   });
 
+  describe('uploads that finish after the composer moved on', () => {
+    const inbox = {
+      channel_type: 'Channel::Whatsapp',
+      provider: 'evolution_go',
+    };
+    const directUploads = { directUploadsEnabled: true };
+    const image = new File(['image'], 'photo.png', { type: 'image/png' });
+    const voice = new File(['audio'], 'voice.mp3', { type: 'audio/mp3' });
+    let pendingUploads;
+
+    const toUpload = file => ({
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      file,
+    });
+
+    const recordVoice = async wrapper => {
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      wrapper
+        .findComponent({ name: 'AudioRecorder' })
+        .vm.$emit('finishRecord', toUpload(voice));
+      await nextTick();
+    };
+
+    beforeEach(() => {
+      pendingUploads = [];
+      vi.spyOn(DirectUpload.prototype, 'create').mockImplementation(callback =>
+        pendingUploads.push(callback)
+      );
+      // Finishes every file read in a microtask, so flushPromises waits for it.
+      vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(
+        function finishRead() {
+          queueMicrotask(() => this.dispatchEvent(new Event('loadend')));
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('drops a recording discarded during its upload', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      await recordVoice(wrapper);
+
+      bottomPanel(wrapper).toggleAudioRecorder();
+      pendingUploads[0](null, { signed_id: 'discarded' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+
+    it('attaches only the new recording when the discarded one finishes later', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      await recordVoice(wrapper);
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      await recordVoice(wrapper);
+
+      pendingUploads[0](null, { signed_id: 'discarded' });
+      await flushPromises();
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(true);
+
+      pendingUploads[1](null, { signed_id: 'kept' });
+      await flushPromises();
+      expect(wrapper.vm.attachedFiles.map(file => file.blobSignedId)).toEqual([
+        'kept',
+      ]);
+      wrapper.unmount();
+    });
+
+    it('keeps another file uploading when the recording is discarded', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+      await recordVoice(wrapper);
+
+      bottomPanel(wrapper).toggleAudioRecorder();
+      pendingUploads[0](null, { signed_id: 'image' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles.map(file => file.blobSignedId)).toEqual([
+        'image',
+      ]);
+      wrapper.unmount();
+    });
+
+    it('drops a file when the agent opens another conversation', async () => {
+      const { wrapper, store } = mountWith({
+        inbox,
+        globalConfig: directUploads,
+      });
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+
+      store.commit('selectChat', { ...REPLIABLE, id: 2 });
+      await nextTick();
+      pendingUploads[0](null, { signed_id: 'other-conversation' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+
+    it('drops a private note file when the agent switches to reply', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.REPLY);
+      await nextTick();
+      pendingUploads[0](null, { signed_id: 'internal-file' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+
+    it('drops a file still being read when the conversation changes', async () => {
+      const { wrapper, store } = mountWith({ inbox });
+
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+      store.commit('selectChat', { ...REPLIABLE, id: 2 });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+  });
+
   describe('inserting content while a Copilot draft is open', () => {
     it('dismisses the draft and appends the text to the reply', async () => {
       const { wrapper } = mountWith({ chat: REPLIABLE });

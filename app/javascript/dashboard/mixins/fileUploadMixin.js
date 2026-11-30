@@ -87,7 +87,10 @@ export default {
         }
       );
 
+      const isStale = this.createStaleUploadCheck(file);
       upload.create((error, blob) => {
+        if (isStale()) return;
+
         if (error) {
           useAlert(error);
         } else {
