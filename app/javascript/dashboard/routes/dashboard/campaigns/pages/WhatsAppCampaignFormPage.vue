@@ -1,13 +1,17 @@
 <script setup>
-import { computed, onActivated, reactive, ref, watch } from 'vue';
+import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 
 import { isWhatsAppComplete } from '@chatwoot/utils';
-import { CAMPAIGN_TYPES } from 'shared/constants/campaign';
+import {
+  CAMPAIGN_LEAD_SCOPES,
+  CAMPAIGN_TYPES,
+} from 'shared/constants/campaign';
 import { CAMPAIGNS_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
 import { useAlert, useTrack } from 'dashboard/composables';
 import { useMapGetter, useStore } from 'dashboard/composables/store';
+import { useAdmin } from 'dashboard/composables/useAdmin';
 import {
   COMPONENT_TYPES,
   buildTemplateParameters,
@@ -26,6 +30,7 @@ import CampaignsAPI from 'dashboard/api/campaigns';
 import Breadcrumb from 'dashboard/components-next/breadcrumb/Breadcrumb.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
+import CampaignLeadScope from 'dashboard/components-next/Campaigns/CampaignLeadScope.vue';
 import SectionCard from 'dashboard/components-next/Campaigns/WhatsAppCampaign/SectionCard.vue';
 import BasicSettingsFields from 'dashboard/components-next/Campaigns/WhatsAppCampaign/BasicSettingsFields.vue';
 import AudienceFields from 'dashboard/components-next/Campaigns/WhatsAppCampaign/AudienceFields.vue';
@@ -36,7 +41,7 @@ import SchedulePopover from 'dashboard/components-next/Campaigns/WhatsAppCampaig
 
 const SECTION_FIELDS = {
   basic: ['title', 'inboxId'],
-  audience: ['audienceIds', 'stageIds', 'targetType'],
+  audience: ['audienceIds', 'stageIds', 'targetType', 'leadScope'],
   delivery: ['cadenceInterval', 'pauseAfter'],
   template: ['templateId', 'processedParams'],
 };
@@ -45,12 +50,15 @@ const { t, te, locale } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const store = useStore();
+const { isAdmin } = useAdmin();
 
 const campaigns = useMapGetter('campaigns/getWhatsAppCampaigns');
 const labels = useMapGetter('labels/getLabels');
 const whatsAppInboxes = useMapGetter('inboxes/getWhatsAppInboxes');
 const whatsAppTemplates = useMapGetter('inboxes/getFilteredWhatsAppTemplates');
 const uiFlags = useMapGetter('campaigns/getUIFlags');
+const currentUserId = useMapGetter('getCurrentUserID');
+const getAgentById = useMapGetter('agents/getAgentById');
 
 const buildState = () => ({
   title: '',
@@ -60,6 +68,10 @@ const buildState = () => ({
   audienceIds: [],
   stageIds: [],
   targetType: 'contacts',
+  // Agents start on their own leads, so a campaign only reaches everyone on purpose.
+  leadScope: isAdmin.value
+    ? CAMPAIGN_LEAD_SCOPES.ALL
+    : CAMPAIGN_LEAD_SCOPES.OWN,
   cadenceInterval: 2,
   pauseAfter: null,
   scheduledAt: '',
@@ -78,6 +90,27 @@ const isEditMode = computed(() => Boolean(campaignId.value));
 const campaign = computed(() =>
   campaigns.value.find(record => String(record.id) === String(campaignId.value))
 );
+
+const findLeadOwner = record =>
+  record?.audience?.find(item => item.type === 'Assignee');
+
+const onlyOwnLeads = computed(
+  () => state.leadScope === CAMPAIGN_LEAD_SCOPES.OWN
+);
+
+// Mirrors the server: a saved campaign keeps its agent, otherwise whoever limits it becomes the owner.
+const leadOwnerId = computed(
+  () => findLeadOwner(campaign.value)?.id ?? currentUserId.value
+);
+
+const leadOwnerName = computed(() => {
+  if (leadOwnerId.value === currentUserId.value) return '';
+
+  return (
+    getAgentById.value(leadOwnerId.value).name ||
+    t('CAMPAIGN.LEAD_SCOPE.OTHER_AGENT')
+  );
+});
 
 const templatesFor = inboxId => whatsAppTemplates.value(inboxId);
 
@@ -123,6 +156,9 @@ const applyCampaign = record => {
     targetType:
       (record.audience ?? []).find(item => item.type === 'Target')?.value ??
       'contacts',
+    leadScope: findLeadOwner(record)
+      ? CAMPAIGN_LEAD_SCOPES.OWN
+      : CAMPAIGN_LEAD_SCOPES.ALL,
     cadenceInterval: record.cadence_interval ?? 2,
     pauseAfter: record.pause_after ?? null,
     scheduledAt: toDateTimeInput(record.scheduled_at),
@@ -267,10 +303,12 @@ const commitSection = (section, submitted) => {
 };
 
 // The Target entry tells the sender whether to reach the matching contacts or their open conversations.
+// The server fills in the agent of the Assignee entry.
 const audiencePayload = computed(() => [
   { type: 'Target', value: state.targetType },
   ...state.audienceIds.map(id => ({ id, type: 'Label' })),
   ...state.stageIds.map(id => ({ id, type: 'Stage' })),
+  ...(onlyOwnLeads.value ? [{ type: 'Assignee' }] : []),
 ]);
 
 const deliveryPayload = computed(() => ({
@@ -278,10 +316,20 @@ const deliveryPayload = computed(() => ({
   pause_after: state.pauseAfter ? Number(state.pauseAfter) : null,
 }));
 
+const estimateAssigneeId = computed(() =>
+  onlyOwnLeads.value ? leadOwnerId.value : null
+);
+
 const audienceEstimate = ref(0);
 let estimateTimeout = null;
 watch(
-  () => [state.audienceIds, state.stageIds, state.inboxId, state.targetType],
+  () => [
+    state.audienceIds,
+    state.stageIds,
+    state.inboxId,
+    state.targetType,
+    estimateAssigneeId.value,
+  ],
   () => {
     clearTimeout(estimateTimeout);
     if (!state.inboxId || !hasAudience.value) {
@@ -295,6 +343,7 @@ watch(
           targetType: state.targetType,
           labelIds: state.audienceIds,
           stageIds: state.stageIds,
+          assigneeId: estimateAssigneeId.value,
         });
         audienceEstimate.value = data.count;
       } catch {
@@ -353,6 +402,8 @@ const isScheduleDirty = computed(
 const isScheduleInPast = computed(
   () => state.scheduledAt < toDateTimeInput(Date.now() / 1000)
 );
+
+onMounted(() => store.dispatch('agents/get'));
 
 onActivated(() => {
   if (!isEditMode.value) resetForm();
@@ -547,6 +598,11 @@ const handleReschedule = async () => {
             v-model:stage-ids="state.stageIds"
             :labels="labels"
             :messaging-tier="messagingTier"
+            :is-limited-to-one-agent="onlyOwnLeads"
+          />
+          <CampaignLeadScope
+            v-model="state.leadScope"
+            :owner-name="leadOwnerName"
           />
           <div
             v-if="audienceEstimate > 0"

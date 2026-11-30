@@ -506,7 +506,10 @@
       "LABEL": "Quais leads:",
       "OWN": "Apenas meus leads",
       "ALL": "Todos os leads",
-      "HINT": "Meus leads são os contatos com um negócio atribuído a você. Com etapas do CRM selecionadas, esse negócio precisa estar em uma delas; sem etapas, precisa estar aberto. As duas opções respeitam as etiquetas e etapas selecionadas."
+      "HINT": "Meus leads são os contatos com um negócio atribuído a você. Com etapas do CRM selecionadas, esse negócio precisa estar em uma delas; sem etapas, precisa estar aberto. As duas opções respeitam as etiquetas e etapas selecionadas.",
+      "OWNED_BY": "Apenas os leads de {name}",
+      "OWNED_BY_HINT": "Esses leads são os contatos com um negócio atribuído a {name}. Com etapas do CRM selecionadas, esse negócio precisa estar em uma delas; sem etapas, precisa estar aberto. As duas opções respeitam as etiquetas e etapas selecionadas.",
+      "OTHER_AGENT": "outro agente"
     },
     "STATUS": {
       "PAUSED": "Pausada",

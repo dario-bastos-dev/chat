@@ -16,4 +16,21 @@ describe('CampaignLeadScope', () => {
 
     expect(wrapper.emitted('update:modelValue')).toEqual([['all']]);
   });
+
+  it('speaks of the own leads when the campaign has no other owner', () => {
+    const wrapper = mount(CampaignLeadScope, { props: { modelValue: 'own' } });
+
+    expect(wrapper.text()).toContain('CAMPAIGN.LEAD_SCOPE.OWN');
+    expect(wrapper.text()).toContain('CAMPAIGN.LEAD_SCOPE.HINT');
+    expect(wrapper.text()).not.toContain('OWNED_BY');
+  });
+
+  it('names the agent when the leads belong to someone else', () => {
+    const wrapper = mount(CampaignLeadScope, {
+      props: { modelValue: 'own', ownerName: 'Ana' },
+    });
+
+    expect(wrapper.text()).toContain('CAMPAIGN.LEAD_SCOPE.OWNED_BY Ana');
+    expect(wrapper.text()).toContain('CAMPAIGN.LEAD_SCOPE.OWNED_BY_HINT Ana');
+  });
 });

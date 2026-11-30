@@ -3,12 +3,25 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CAMPAIGN_LEAD_SCOPES } from 'shared/constants/campaign';
 
+const props = defineProps({
+  // Set when the leads belong to another agent instead of the current user.
+  ownerName: {
+    type: String,
+    default: '',
+  },
+});
+
 const leadScope = defineModel({ type: String, required: true });
 
 const { t } = useI18n();
 
 const options = computed(() => [
-  { value: CAMPAIGN_LEAD_SCOPES.OWN, label: t('CAMPAIGN.LEAD_SCOPE.OWN') },
+  {
+    value: CAMPAIGN_LEAD_SCOPES.OWN,
+    label: props.ownerName
+      ? t('CAMPAIGN.LEAD_SCOPE.OWNED_BY', { name: props.ownerName })
+      : t('CAMPAIGN.LEAD_SCOPE.OWN'),
+  },
   { value: CAMPAIGN_LEAD_SCOPES.ALL, label: t('CAMPAIGN.LEAD_SCOPE.ALL') },
 ]);
 </script>
@@ -35,7 +48,11 @@ const options = computed(() => [
       </label>
     </div>
     <p class="text-xs text-n-slate-10">
-      {{ t('CAMPAIGN.LEAD_SCOPE.HINT') }}
+      {{
+        ownerName
+          ? t('CAMPAIGN.LEAD_SCOPE.OWNED_BY_HINT', { name: ownerName })
+          : t('CAMPAIGN.LEAD_SCOPE.HINT')
+      }}
     </p>
   </div>
 </template>
