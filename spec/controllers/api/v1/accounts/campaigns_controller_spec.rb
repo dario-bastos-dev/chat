@@ -336,5 +336,19 @@ RSpec.describe 'Campaigns API', type: :request do
 
       expect(response).to have_http_status(:unprocessable_entity)
     end
+
+    it 'counts only the leads of the agent when the audience is limited to one' do
+      create(:deal, account: account, pipeline: pipeline, stage: proposal, assignee: agent)
+
+      estimate(administrator, target_type: 'contacts', stage_ids: [proposal.id], assignee_id: agent.id)
+
+      expect(response.parsed_body['count']).to eq(1)
+    end
+
+    it 'rejects a malformed agent instead of counting the leads of everyone' do
+      estimate(administrator, target_type: 'contacts', stage_ids: [proposal.id], assignee_id: [agent.id])
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
   end
 end

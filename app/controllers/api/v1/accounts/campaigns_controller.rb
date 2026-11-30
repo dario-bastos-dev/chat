@@ -9,7 +9,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   def show; end
 
   def create
-    @campaign = Current.account.campaigns.new(campaign_params.except(:attachments))
+    @campaign = build_campaign
     
     if campaign_params[:attachments].present?
       campaign_params[:attachments].each do |uploaded_file|
@@ -38,7 +38,11 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
       if @campaign.one_off? && !@campaign.active?
         render json: { error: 'The campaign has already started' }, status: :unprocessable_entity
       else
-        @campaign.update!(campaign_params)
+        # The audience keeps its agent, so an admin editing the campaign does not redirect it to their own leads.
+        audience_owner_id = @campaign.audience_assignee_id || Current.user.id
+        @campaign.assign_attributes(campaign_params)
+        @campaign.assign_audience_to(audience_owner_id)
+        @campaign.save!
       end
     end
   end
@@ -55,7 +59,8 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
       inbox_id: estimate_params[:inbox_id],
       target_type: estimate_params[:target_type],
       label_ids: estimate_params[:label_ids],
-      stage_ids: estimate_params[:stage_ids]
+      stage_ids: estimate_params[:stage_ids],
+      assignee_id: estimate_params[:assignee_id]
     )
 
     render json: { count: resolver.recipients.count }
@@ -63,10 +68,10 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   private
 
-  # permit drops an id list that is not a list of ids, so a dropped list is rejected instead of silently counting nobody.
+  # permit drops malformed ids, so a dropped filter is rejected instead of silently changing who is counted.
   def audience_estimate_params
-    permitted = params.permit(:inbox_id, :target_type, label_ids: [], stage_ids: [])
-    %i[label_ids stage_ids].each do |key|
+    permitted = params.permit(:inbox_id, :target_type, :assignee_id, label_ids: [], stage_ids: [])
+    %i[label_ids stage_ids assignee_id].each do |key|
       raise ActionController::ParameterMissing, key if params.key?(key) && !permitted.key?(key)
     end
 
@@ -75,6 +80,12 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def campaign
     @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])
+  end
+
+  def build_campaign
+    new_campaign = Current.account.campaigns.new(campaign_params.except(:attachments))
+    new_campaign.assign_audience_to(Current.user.id)
+    new_campaign
   end
 
   def campaign_params

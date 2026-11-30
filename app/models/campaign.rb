@@ -100,9 +100,21 @@ class Campaign < ApplicationRecord
     normalized_audience.find { |item| item.is_a?(Hash) && item['type'] == 'Target' }&.dig('value') || 'contacts'
   end
 
-  # Ids of the audience entries of one type: 'Label' or 'Stage' (a CRM pipeline stage).
+  # Ids of the audience entries of one type: 'Label', 'Stage' (a CRM pipeline stage) or 'Assignee' (the agent who owns the leads).
   def audience_ids(type)
     normalized_audience.select { |item| item.is_a?(Hash) && item['type'] == type }.pluck('id')
+  end
+
+  def audience_assignee_id
+    audience_ids('Assignee').first
+  end
+
+  # Does nothing when the audience is not limited to the leads of one agent.
+  def assign_audience_to(user_id)
+    return if audience_ids('Assignee').empty?
+
+    other_entries = normalized_audience.reject { |item| item['type'] == 'Assignee' }
+    self.audience = other_entries + [{ 'type' => 'Assignee', 'id' => user_id }]
   end
 
   def total_contacts

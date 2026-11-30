@@ -59,4 +59,67 @@ RSpec.describe 'Enterprise Campaigns API', type: :request do
       expect(account.campaigns.exists?(campaign.id)).to be(false)
     end
   end
+
+  describe 'limiting the audience to the leads of one agent' do
+    let(:inbox) { create(:channel_sms, account: account).inbox }
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:label) { create(:label, account: account) }
+    let(:label_entry) { { 'type' => 'Label', 'id' => label.id } }
+    let(:campaign) do
+      create(:campaign, account: account, inbox: inbox, scheduled_at: 1.day.from_now, audience: audience)
+    end
+    let(:audience) { [label_entry] }
+
+    def update_audience(user, audience)
+      patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+            params: { audience: audience }, headers: user.create_new_auth_token, as: :json
+    end
+
+    it 'assigns a new audience to whoever creates the campaign, not to the agent sent by the client' do
+      post "/api/v1/accounts/#{account.id}/campaigns",
+           params: { inbox_id: inbox.id, title: 'test', message: 'test message', scheduled_at: 1.day.from_now,
+                     audience: [label_entry, { type: 'Assignee', id: administrator.id }] },
+           headers: campaign_agent.create_new_auth_token,
+           as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(account.campaigns.last.audience).to contain_exactly(label_entry, { 'type' => 'Assignee', 'id' => campaign_agent.id })
+    end
+
+    it 'assigns the audience when it arrives as the indexed hash of a multipart form' do
+      post "/api/v1/accounts/#{account.id}/campaigns",
+           params: { campaign: { inbox_id: inbox.id, title: 'test', message: 'test message', scheduled_at: 1.day.from_now,
+                                 audience: { '0' => { type: 'Target', value: 'contacts' }, '1' => { type: 'Assignee' } } } },
+           headers: campaign_agent.create_new_auth_token
+
+      expect(response).to have_http_status(:success)
+      expect(account.campaigns.last.audience_ids('Assignee')).to eq([campaign_agent.id])
+    end
+
+    it 'assigns the audience to the editor when the campaign reached everyone before' do
+      update_audience(campaign_agent, [label_entry, { type: 'Assignee' }])
+
+      expect(response).to have_http_status(:success)
+      expect(campaign.reload.audience_ids('Assignee')).to eq([campaign_agent.id])
+    end
+
+    context 'when the campaign already belongs to an agent' do
+      let(:audience) { [label_entry, { 'type' => 'Assignee', 'id' => campaign_agent.id }] }
+
+      it 'keeps the agent when someone else edits the audience' do
+        update_audience(administrator, [{ type: 'Target', value: 'contacts' }, label_entry, { type: 'Assignee', id: administrator.id }])
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload.audience_target_type).to eq('contacts')
+        expect(campaign.audience_ids('Assignee')).to eq([campaign_agent.id])
+      end
+
+      it 'reaches everyone again when the limit is removed' do
+        update_audience(administrator, [label_entry])
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload.audience).to eq([label_entry])
+      end
+    end
+  end
 end
