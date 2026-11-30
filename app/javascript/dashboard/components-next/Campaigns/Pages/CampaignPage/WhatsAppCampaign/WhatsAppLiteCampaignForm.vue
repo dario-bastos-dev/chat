@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useVuelidate } from '@vuelidate/core';
 import { required, minLength, requiredIf } from '@vuelidate/validators';
 import { useMapGetter } from 'dashboard/composables/store';
+import { useAdmin } from 'dashboard/composables/useAdmin';
 import CampaignsAPI from 'dashboard/api/campaigns';
 
 import Input from 'dashboard/components-next/input/Input.vue';
@@ -16,7 +17,11 @@ import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const emit = defineEmits(['submit', 'cancel']);
 
+const LEAD_SCOPES = { OWN: 'own', ALL: 'all' };
+
 const { t } = useI18n();
+const { isAdmin } = useAdmin();
+const currentUserId = useMapGetter('getCurrentUserID');
 
 const formState = {
   uiFlags: useMapGetter('campaigns/getUIFlags'),
@@ -32,6 +37,8 @@ const getInitialState = () => ({
   selectedAudience: [],
   selectedStages: [],
   targetType: 'contacts',
+  // Agents start on their own leads, so a campaign only reaches everyone on purpose.
+  leadScope: isAdmin.value ? LEAD_SCOPES.ALL : LEAD_SCOPES.OWN,
   isScheduled: false,
   file: null,
   attachmentFileType: 'file',
@@ -40,6 +47,19 @@ const getInitialState = () => ({
 });
 
 const state = reactive(getInitialState());
+
+const onlyOwnLeads = computed(() => state.leadScope === LEAD_SCOPES.OWN);
+
+const leadScopeOptions = computed(() => [
+  {
+    value: LEAD_SCOPES.OWN,
+    label: t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.LEAD_SCOPE.OWN'),
+  },
+  {
+    value: LEAD_SCOPES.ALL,
+    label: t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.LEAD_SCOPE.ALL'),
+  },
+]);
 
 const audienceEstimate = ref(0);
 const isLoadingEstimate = ref(false);
@@ -132,6 +152,7 @@ watch(
     state.selectedStages,
     state.inboxId,
     state.targetType,
+    state.leadScope,
   ],
   () => {
     if (estimateTimeout) clearTimeout(estimateTimeout);
@@ -150,6 +171,7 @@ watch(
           targetType: state.targetType,
           labelIds: state.selectedAudience,
           stageIds: state.selectedStages,
+          assigneeId: onlyOwnLeads.value ? currentUserId.value : null,
         });
         audienceEstimate.value = response.data.count;
       } catch {
@@ -162,10 +184,12 @@ watch(
   { deep: true }
 );
 
+// The server fills in the agent of the Assignee entry.
 const audienceEntries = () => [
   { type: 'Target', value: state.targetType },
   ...state.selectedAudience.map(id => ({ id, type: 'Label' })),
   ...state.selectedStages.map(id => ({ id, type: 'Stage' })),
+  ...(onlyOwnLeads.value ? [{ type: 'Assignee' }] : []),
 ];
 
 const prepareCampaignDetails = () => {
@@ -295,6 +319,31 @@ const handleSubmit = async () => {
       />
       <p class="text-xs text-n-slate-10 mt-1">
         {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.STAGES.HINT') }}
+      </p>
+    </div>
+
+    <div class="flex flex-col gap-2">
+      <span class="text-sm font-medium text-n-slate-12">
+        {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.LEAD_SCOPE.LABEL') }}
+      </span>
+      <div class="flex gap-4">
+        <label
+          v-for="option in leadScopeOptions"
+          :key="option.value"
+          class="flex items-center gap-2 cursor-pointer"
+        >
+          <input
+            v-model="state.leadScope"
+            type="radio"
+            name="leadScopeLite"
+            :value="option.value"
+            class="size-4 accent-n-blue-9"
+          />
+          <span class="text-sm text-n-slate-12">{{ option.label }}</span>
+        </label>
+      </div>
+      <p class="text-xs text-n-slate-10">
+        {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.LEAD_SCOPE.HINT') }}
       </p>
     </div>
 

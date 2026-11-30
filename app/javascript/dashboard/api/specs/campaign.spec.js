@@ -29,6 +29,7 @@ describe('#CampaignAPI', () => {
         targetType: 'contacts',
         labelIds: [7],
         stageIds: [12],
+        assigneeId: 42,
       });
 
       expect(axiosMock.post).toHaveBeenCalledWith(
@@ -38,6 +39,7 @@ describe('#CampaignAPI', () => {
           target_type: 'contacts',
           label_ids: [7],
           stage_ids: [12],
+          assignee_id: 42,
         }
       );
     });
