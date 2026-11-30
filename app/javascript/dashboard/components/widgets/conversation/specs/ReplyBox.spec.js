@@ -484,6 +484,57 @@ describe('ReplyBox', () => {
     });
   });
 
+  describe('attachments', () => {
+    const inbox = {
+      channel_type: 'Channel::Whatsapp',
+      provider: 'evolution_go',
+    };
+
+    it('attaches the selected file to the reply', async () => {
+      const { wrapper } = mountWith({ inbox });
+      await nextTick();
+      const file = new File(['image'], 'photo.png', { type: 'image/png' });
+
+      bottomPanel(wrapper).onFileUpload({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        file,
+      });
+
+      await vi.waitFor(() => expect(wrapper.vm.attachedFiles).toHaveLength(1));
+      expect(wrapper.vm.attachedFiles[0]).toMatchObject({
+        resource: { name: 'photo.png' },
+        isVoiceMessage: false,
+      });
+      wrapper.unmount();
+    });
+
+    it('attaches the recorded audio as a voice message', async () => {
+      const { wrapper } = mountWith({ inbox });
+      await nextTick();
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      const file = new File(['audio'], 'voice.mp3', { type: 'audio/mp3' });
+
+      wrapper
+        .findComponent({ name: 'AudioRecorder' })
+        .vm.$emit('finishRecord', {
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          file,
+        });
+
+      await vi.waitFor(() => expect(wrapper.vm.attachedFiles).toHaveLength(1));
+      expect(wrapper.vm.attachedFiles[0]).toMatchObject({
+        resource: { name: 'voice.mp3' },
+        isVoiceMessage: true,
+      });
+      wrapper.unmount();
+    });
+  });
+
   describe('inserting content while a Copilot draft is open', () => {
     it('dismisses the draft and appends the text to the reply', async () => {
       const { wrapper } = mountWith({ chat: REPLIABLE });
