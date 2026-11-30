@@ -8,7 +8,7 @@ class CampaignsAPI extends ApiClient {
   }
 
   getAudienceEstimate({ inboxId, targetType, labelIds, stageIds }) {
-    return this.axios.post(`${this.url}/audience_estimate`, {
+    return axios.post(`${this.url}/audience_estimate`, {
       inbox_id: inboxId,
       target_type: targetType,
       label_ids: labelIds,
