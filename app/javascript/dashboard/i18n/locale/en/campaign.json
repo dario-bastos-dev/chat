@@ -470,12 +470,6 @@
             "ERROR": "Scheduled time is required"
           },
           "SCHEDULE_CAMPAIGN": "Schedule campaign",
-          "LEAD_SCOPE": {
-            "LABEL": "Which leads:",
-            "OWN": "Only my leads",
-            "ALL": "All leads",
-            "HINT": "My leads are the contacts with a deal assigned to you. With CRM stages selected, that deal must be in one of them; otherwise it must be open. Both options follow the selected labels and stages."
-          },
           "TARGET_TYPE": {
             "LABEL": "Send to:",
             "CONTACTS": "Contacts",
@@ -513,6 +507,12 @@
           }
         }
       }
+    },
+    "LEAD_SCOPE": {
+      "LABEL": "Which leads:",
+      "OWN": "Only my leads",
+      "ALL": "All leads",
+      "HINT": "My leads are the contacts with a deal assigned to you. With CRM stages selected, that deal must be in one of them; otherwise it must be open. Both options follow the selected labels and stages."
     },
     "STATUS": {
       "PAUSED": "Paused",

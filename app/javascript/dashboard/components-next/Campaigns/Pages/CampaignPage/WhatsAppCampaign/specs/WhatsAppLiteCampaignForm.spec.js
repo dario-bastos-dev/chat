@@ -5,6 +5,7 @@ import Input from 'dashboard/components-next/input/Input.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
+import CampaignLeadScope from 'dashboard/components-next/Campaigns/CampaignLeadScope.vue';
 import CampaignStageSelect from 'dashboard/components-next/Campaigns/CampaignStageSelect.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import CampaignsAPI from 'dashboard/api/campaigns';
@@ -57,8 +58,13 @@ const attachFile = async (wrapper, file) => {
   await fileInput.trigger('change');
 };
 
-const leadScopeOption = (wrapper, scope) =>
-  wrapper.find(`input[name="leadScopeLite"][value="${scope}"]`);
+const selectedLeadScope = wrapper =>
+  wrapper.findComponent(CampaignLeadScope).props('modelValue');
+
+const selectLeadScope = async (wrapper, scope) => {
+  wrapper.findComponent(CampaignLeadScope).vm.$emit('update:modelValue', scope);
+  await flushPromises();
+};
 
 const submitButton = wrapper =>
   wrapper
@@ -142,7 +148,7 @@ describe('WhatsAppLiteCampaignForm', () => {
     const wrapper = shallowMount(WhatsAppLiteCampaignForm);
     await fillForm(wrapper, { stageIds: [STAGE_ID] });
 
-    expect(leadScopeOption(wrapper, 'own').element.checked).toBe(true);
+    expect(selectedLeadScope(wrapper)).toBe('own');
     const payload = await submit(wrapper);
 
     expect(payload.audience).toEqual([
@@ -156,7 +162,7 @@ describe('WhatsAppLiteCampaignForm', () => {
     isAdmin.value = false;
     const wrapper = shallowMount(WhatsAppLiteCampaignForm);
     await fillForm(wrapper, { stageIds: [STAGE_ID] });
-    await leadScopeOption(wrapper, 'all').setValue();
+    await selectLeadScope(wrapper, 'all');
 
     const payload = await submit(wrapper);
 
@@ -170,8 +176,8 @@ describe('WhatsAppLiteCampaignForm', () => {
     const wrapper = shallowMount(WhatsAppLiteCampaignForm);
     await fillForm(wrapper, { labelIds: [LABEL_ID] });
 
-    expect(leadScopeOption(wrapper, 'all').element.checked).toBe(true);
-    await leadScopeOption(wrapper, 'own').setValue();
+    expect(selectedLeadScope(wrapper)).toBe('all');
+    await selectLeadScope(wrapper, 'own');
     const payload = await submit(wrapper);
 
     expect(payload.audience).toContainEqual({ type: 'Assignee' });
@@ -210,7 +216,7 @@ describe('WhatsAppLiteCampaignForm', () => {
       expect.objectContaining({ assigneeId: CURRENT_USER_ID })
     );
 
-    await leadScopeOption(wrapper, 'all').setValue();
+    await selectLeadScope(wrapper, 'all');
     await vi.advanceTimersByTimeAsync(ESTIMATE_DELAY);
 
     expect(CampaignsAPI.getAudienceEstimate).toHaveBeenCalledTimes(2);

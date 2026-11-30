@@ -472,12 +472,6 @@
             "ERROR": "Horário agendado é necessário"
           },
           "SCHEDULE_CAMPAIGN": "Agendar campanha",
-          "LEAD_SCOPE": {
-            "LABEL": "Quais leads:",
-            "OWN": "Apenas meus leads",
-            "ALL": "Todos os leads",
-            "HINT": "Meus leads são os contatos com um negócio atribuído a você. Com etapas do CRM selecionadas, esse negócio precisa estar em uma delas; sem etapas, precisa estar aberto. As duas opções respeitam as etiquetas e etapas selecionadas."
-          },
           "TARGET_TYPE": {
             "LABEL": "Enviar para:",
             "CONTACTS": "Contatos",
@@ -507,6 +501,12 @@
           }
         }
       }
+    },
+    "LEAD_SCOPE": {
+      "LABEL": "Quais leads:",
+      "OWN": "Apenas meus leads",
+      "ALL": "Todos os leads",
+      "HINT": "Meus leads são os contatos com um negócio atribuído a você. Com etapas do CRM selecionadas, esse negócio precisa estar em uma delas; sem etapas, precisa estar aberto. As duas opções respeitam as etiquetas e etapas selecionadas."
     },
     "STATUS": {
       "PAUSED": "Pausada",
