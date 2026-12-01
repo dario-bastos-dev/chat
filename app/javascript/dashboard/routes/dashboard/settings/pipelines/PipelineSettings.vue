@@ -42,6 +42,7 @@ export default {
         visibility: 'public',
         allowed_team_ids: [],
       },
+      removedStageIds: [],
       isEditing: false,
       activeTab: 'stages',
       stageGroups: [
@@ -178,6 +179,7 @@ export default {
       const idx = this.currentPipeline.stages.findIndex(s => s === stage);
       if (idx > -1) {
         this.currentPipeline.stages.splice(idx, 1);
+        if (stage.id) this.removedStageIds.push(stage.id);
       }
     },
     openAddPipelineModal() {
@@ -189,6 +191,7 @@ export default {
     },
     editPipeline(pipeline) {
       this.isEditing = true;
+      this.removedStageIds = [];
       this.activeTab = 'stages';
       this.currentPipeline = {
         visibility: 'public',
@@ -260,15 +263,18 @@ export default {
             visibility: this.currentPipeline.visibility,
             lost_reasons: this.currentPipeline.lost_reasons,
             allowed_team_ids: this.currentPipeline.allowed_team_ids,
-            stages_attributes: this.currentPipeline.stages.map((s, idx) => ({
-              id: s.id,
-              name: s.name,
-              color: s.color,
-              stage_type: s.stage_type || 'active',
-              position: idx + 1,
-              win_probability: s.win_probability,
-              rotting_days: s.rotting_days,
-            })),
+            stages_attributes: [
+              ...this.currentPipeline.stages.map((stage, index) => ({
+                id: stage.id,
+                name: stage.name,
+                color: stage.color,
+                stage_type: stage.stage_type || 'active',
+                position: index + 1,
+                win_probability: stage.win_probability,
+                rotting_days: stage.rotting_days,
+              })),
+              ...this.removedStageIds.map(id => ({ id, _destroy: true })),
+            ],
           };
           await this.updatePipeline(payload);
           useAlert(this.$t('CRM.PIPELINES.UPDATE_SUCCESS'));

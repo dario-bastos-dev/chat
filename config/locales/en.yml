@@ -183,6 +183,8 @@ en:
       csv:
         blank_format_marker: 'Record %{row_number} has a blank %{column} value. Keep %{version} in this column for every row. Import new contacts in a separate CSV without this column.'
     crm:
+      pipelines:
+        stage_has_deals: 'The stage "%{stage}" has deals and cannot be removed. Move or delete its deals first.'
       reports:
         pipeline_required: 'A pipeline must be selected'
     deals:

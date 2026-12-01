@@ -131,6 +131,8 @@ pt_BR:
       data_type:
         invalid: Tipo de dado inválido
     crm:
+      pipelines:
+        stage_has_deals: 'A etapa "%{stage}" tem negócios e não pode ser removida. Mova ou exclua os negócios primeiro.'
       reports:
         pipeline_required: 'Selecione um funil'
     contacts:

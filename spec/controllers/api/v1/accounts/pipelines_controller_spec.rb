@@ -71,5 +71,35 @@ RSpec.describe 'Pipelines API', type: :request do
       expect(response).to have_http_status(:success)
       expect(pipeline.stages.reload.pluck(:id, :position)).to eq(new_order.map(&:id).zip(1..5))
     end
+
+    it 'deletes a removed stage and closes the gap in the order' do
+      stages_attributes = [
+        { id: first_stage.id, position: 1 },
+        { id: done_stage.id, position: 2 },
+        { id: closed_stage.id, position: 3 },
+        { id: stage.id, _destroy: true }
+      ]
+
+      patch pipeline_path, params: { pipeline: { stages_attributes: stages_attributes } },
+                           headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['stages'].pluck('id')).to eq([first_stage.id, done_stage.id, closed_stage.id])
+      expect(pipeline.stages.reload.pluck(:id, :position)).to eq([[first_stage.id, 1], [done_stage.id, 2], [closed_stage.id, 3]])
+    end
+
+    it 'rejects removing a stage that has deals and changes nothing' do
+      create(:deal, account: account, contact: contact, pipeline: pipeline, stage: stage, status: 'won')
+      original_stages = pipeline.stages.reload.pluck(:id, :position)
+      stages_attributes = [{ id: first_stage.id, position: 1 }, { id: stage.id, _destroy: true }]
+
+      patch pipeline_path, params: { pipeline: { name: 'Renamed', stages_attributes: stages_attributes } },
+                           headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to eq(I18n.t('errors.crm.pipelines.stage_has_deals', stage: stage.name))
+      expect(pipeline.reload.name).not_to eq('Renamed')
+      expect(pipeline.stages.reload.pluck(:id, :position)).to eq(original_stages)
+    end
   end
 end

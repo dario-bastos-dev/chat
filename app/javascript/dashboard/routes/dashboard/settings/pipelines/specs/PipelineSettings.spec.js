@@ -61,6 +61,9 @@ describe('PipelineSettings', () => {
   const activeGroup = wrapper =>
     wrapper.findAllComponents(Draggable)[ACTIVE_GROUP_INDEX];
 
+  const removeActiveStage = (wrapper, index) =>
+    activeGroup(wrapper).findAll('button')[index].trigger('click');
+
   const save = async wrapper => {
     await wrapper.find('form').trigger('submit');
     await flushPromises();
@@ -102,5 +105,51 @@ describe('PipelineSettings', () => {
     const stages = await save(wrapper);
 
     expect(stages.map(({ id }) => id)).toEqual([1, 2, 3, 4, undefined, 5, 6]);
+  });
+
+  it('deletes a saved stage that was removed', async () => {
+    const wrapper = await openEditModal();
+
+    await removeActiveStage(wrapper, 1);
+    const stages = await save(wrapper);
+
+    expect(stages.map(({ id, position }) => [id, position])).toEqual([
+      [1, 1],
+      [2, 2],
+      [4, 3],
+      [5, 4],
+      [6, 5],
+      [3, undefined],
+    ]);
+    expect(stages).toContainEqual({ id: 3, _destroy: true });
+  });
+
+  it('does not ask to delete a removed stage that was never saved', async () => {
+    const wrapper = await openEditModal();
+
+    await wrapper
+      .find('[title="CRM.PIPELINES.SETTINGS.ADD_STAGE"]')
+      .trigger('click');
+    await removeActiveStage(wrapper, 3);
+    const stages = await save(wrapper);
+
+    expect(stages.map(({ id, position }) => [id, position])).toEqual([
+      [1, 1],
+      [2, 2],
+      [3, 3],
+      [4, 4],
+      [5, 5],
+      [6, 6],
+    ]);
+  });
+
+  it('forgets removed stages when the pipeline is opened again', async () => {
+    const wrapper = await openEditModal();
+
+    await removeActiveStage(wrapper, 1);
+    await wrapper.find('[data-icon="i-woot-edit-pen"]').trigger('click');
+    const stages = await save(wrapper);
+
+    expect(stages.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 });
