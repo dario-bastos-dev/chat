@@ -53,4 +53,23 @@ RSpec.describe 'Pipelines API', type: :request do
       expect(response.parsed_body['assignees'].pluck('id')).to contain_exactly(agent.id, colleague.id)
     end
   end
+
+  describe 'PATCH /api/v1/accounts/{account.id}/pipelines/{id}' do
+    let(:pipeline_path) { "/api/v1/accounts/#{account.id}/pipelines/#{pipeline.id}" }
+    let(:first_stage) { pipeline.stages.find_by(stage_type: 'not_started') }
+    let(:done_stage) { pipeline.stages.find_by(stage_type: 'done') }
+    let(:closed_stage) { pipeline.stages.find_by(stage_type: 'closed') }
+
+    it 'saves the new order of the stages' do
+      second_active_stage = create(:stage, pipeline: pipeline, stage_type: 'active', position: 5)
+      new_order = [first_stage, second_active_stage, stage, done_stage, closed_stage]
+      stages_attributes = new_order.each_with_index.map { |item, index| { id: item.id, position: index + 1 } }
+
+      patch pipeline_path, params: { pipeline: { stages_attributes: stages_attributes } },
+                           headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(pipeline.stages.reload.pluck(:id, :position)).to eq(new_order.map(&:id).zip(1..5))
+    end
+  end
 end

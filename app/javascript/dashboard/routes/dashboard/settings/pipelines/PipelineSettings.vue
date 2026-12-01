@@ -233,16 +233,15 @@ export default {
     async savePipeline() {
       this.isSaving = true;
 
-      // Ordenar logicamente por tipo de estágio (not_started -> active -> done -> closed)
+      // Ordena só por tipo (not_started -> active -> done -> closed). O sort é
+      // estável, então a ordem arrastada dentro de cada grupo é mantida; o
+      // `position` ainda é o do banco e desfaria o arraste se fosse comparado.
       const sortedStages = [...this.currentPipeline.stages].sort((a, b) => {
         const orderA =
           STAGE_TYPE_ORDER[a.stage_type] ?? STAGE_TYPE_ORDER.active;
         const orderB =
           STAGE_TYPE_ORDER[b.stage_type] ?? STAGE_TYPE_ORDER.active;
-        if (orderA !== orderB) {
-          return orderA - orderB;
-        }
-        return (a.position || 0) - (b.position || 0);
+        return orderA - orderB;
       });
 
       // Update positions based on sorted order
