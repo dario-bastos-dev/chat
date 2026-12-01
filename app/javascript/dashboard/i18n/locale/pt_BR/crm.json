@@ -47,7 +47,12 @@
         "VISIBILITY": "Visibilidade",
         "SET_AS_DEFAULT": "Definir como padrão",
         "ADD_STAGE": "Adicionar etapa a este grupo",
-        "STAGE_NAME_PLACEHOLDER": "Nome da etapa"
+        "STAGE_NAME_PLACEHOLDER": "Nome da etapa",
+        "REMOVED_STAGES": "Serão excluídas ao salvar",
+        "UNDO_STAGE_REMOVAL": "Desfazer",
+        "REMOVE_STAGES_TITLE": "Excluir etapas?",
+        "REMOVE_STAGES_MESSAGE": "Estas etapas serão excluídas definitivamente: {stages}. Automações e campanhas que as utilizam podem parar de funcionar, sem nenhum aviso.",
+        "REMOVE_STAGES_CONFIRM": "Excluir e salvar"
       },
       "FORM": {
         "NAME": "Nome do Pipeline",

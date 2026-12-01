@@ -47,7 +47,12 @@
         "VISIBILITY": "Visibility",
         "SET_AS_DEFAULT": "Set as default",
         "ADD_STAGE": "Add a stage to this group",
-        "STAGE_NAME_PLACEHOLDER": "Stage name"
+        "STAGE_NAME_PLACEHOLDER": "Stage name",
+        "REMOVED_STAGES": "Will be deleted when you save",
+        "UNDO_STAGE_REMOVAL": "Undo",
+        "REMOVE_STAGES_TITLE": "Delete stages?",
+        "REMOVE_STAGES_MESSAGE": "These stages will be permanently deleted: {stages}. Automations and campaigns that use them may stop working, without any warning.",
+        "REMOVE_STAGES_CONFIRM": "Delete and save"
       },
       "FORM": {
         "NAME": "Pipeline Name",

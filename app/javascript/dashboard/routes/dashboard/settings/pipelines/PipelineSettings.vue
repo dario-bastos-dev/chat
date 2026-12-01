@@ -42,7 +42,8 @@ export default {
         visibility: 'public',
         allowed_team_ids: [],
       },
-      removedStageIds: [],
+      removedStages: [],
+      showStageRemovalModal: false,
       isEditing: false,
       activeTab: 'stages',
       stageGroups: [
@@ -54,6 +55,9 @@ export default {
     };
   },
   computed: {
+    removedStageNames() {
+      return this.removedStages.map(({ stage }) => stage.name).join(', ');
+    },
     ...mapGetters({
       pipelines: 'pipelines/getPipelines',
       teams: 'teams/getTeams',
@@ -176,14 +180,24 @@ export default {
       this.currentPipeline.stages = [...otherStages, ...newStages];
     },
     removeStageObject(stage) {
+      const groupIndex = this.getStagesByGroup(stage.stage_type).indexOf(stage);
       const idx = this.currentPipeline.stages.findIndex(s => s === stage);
       if (idx > -1) {
         this.currentPipeline.stages.splice(idx, 1);
-        if (stage.id) this.removedStageIds.push(stage.id);
+        if (stage.id) this.removedStages.push({ stage, groupIndex });
       }
+    },
+    undoStageRemoval({ stage, groupIndex }) {
+      const groupStages = this.getStagesByGroup(stage.stage_type);
+      groupStages.splice(groupIndex, 0, stage);
+      this.updateGroupStages(stage.stage_type, groupStages);
+      this.removedStages = this.removedStages.filter(
+        removed => removed.stage.id !== stage.id
+      );
     },
     openAddPipelineModal() {
       this.isEditing = false;
+      this.removedStages = [];
       this.activeTab = 'stages';
       const isFirstPipeline = !this.pipelines || this.pipelines.length === 0;
       this.currentPipeline = buildDefaultPipeline(isFirstPipeline);
@@ -191,7 +205,7 @@ export default {
     },
     editPipeline(pipeline) {
       this.isEditing = true;
-      this.removedStageIds = [];
+      this.removedStages = [];
       this.activeTab = 'stages';
       this.currentPipeline = {
         visibility: 'public',
@@ -233,6 +247,28 @@ export default {
     removeStage(index) {
       this.currentPipeline.stages.splice(index, 1);
     },
+    submitPipeline() {
+      if (this.removedStages.length) {
+        this.openStageRemovalModal();
+      } else {
+        this.savePipeline();
+      }
+    },
+    // A confirmação ocupa o lugar da edição em vez de abrir por cima dela: todo
+    // modal aberto escuta o Esc no document, então a tecla fecharia os dois e
+    // descartaria as alterações.
+    openStageRemovalModal() {
+      this.showModal = false;
+      this.showStageRemovalModal = true;
+    },
+    closeStageRemovalModal() {
+      this.showStageRemovalModal = false;
+      this.showModal = true;
+    },
+    confirmStageRemoval() {
+      this.closeStageRemovalModal();
+      this.savePipeline();
+    },
     async savePipeline() {
       this.isSaving = true;
 
@@ -273,7 +309,10 @@ export default {
                 win_probability: stage.win_probability,
                 rotting_days: stage.rotting_days,
               })),
-              ...this.removedStageIds.map(id => ({ id, _destroy: true })),
+              ...this.removedStages.map(({ stage }) => ({
+                id: stage.id,
+                _destroy: true,
+              })),
             ],
           };
           await this.updatePipeline(payload);
@@ -480,7 +519,7 @@ export default {
         />
       </div>
 
-      <form class="space-y-6" @submit.prevent="savePipeline">
+      <form class="space-y-6" @submit.prevent="submitPipeline">
         <div class="flex flex-col md:flex-row gap-6">
           <!-- Coluna Esquerda: Menu de Configurações (32%) -->
           <div
@@ -826,6 +865,32 @@ export default {
                   </div>
                 </div>
               </div>
+
+              <!-- Etapas que serão excluídas ao salvar -->
+              <div v-if="removedStages.length" class="space-y-2">
+                <span class="text-xs font-bold text-n-slate-12">
+                  {{ $t('CRM.PIPELINES.SETTINGS.REMOVED_STAGES') }}
+                </span>
+                <div
+                  v-for="removed in removedStages"
+                  :key="removed.stage.id"
+                  class="flex items-center justify-between gap-2 px-3 py-2 border border-dashed border-n-weak rounded-xl"
+                >
+                  <span
+                    class="min-w-0 text-xs truncate line-through text-n-slate-11"
+                  >
+                    {{ removed.stage.name }}
+                  </span>
+                  <button
+                    type="button"
+                    data-test-id="undo-stage-removal"
+                    class="flex-shrink-0 p-0 text-xs font-semibold bg-transparent border-0 cursor-pointer text-n-brand hover:underline"
+                    @click="undoStageRemoval(removed)"
+                  >
+                    {{ $t('CRM.PIPELINES.SETTINGS.UNDO_STAGE_REMOVAL') }}
+                  </button>
+                </div>
+              </div>
             </div>
 
             <!-- TAB 2: VISIBILIDADE -->
@@ -960,6 +1025,22 @@ export default {
       </form>
     </div>
   </woot-modal>
+
+  <!-- Remove Stages Modal -->
+  <woot-delete-modal
+    v-if="showStageRemovalModal"
+    v-model:show="showStageRemovalModal"
+    :title="$t('CRM.PIPELINES.SETTINGS.REMOVE_STAGES_TITLE')"
+    :message="
+      $t('CRM.PIPELINES.SETTINGS.REMOVE_STAGES_MESSAGE', {
+        stages: removedStageNames,
+      })
+    "
+    :confirm-text="$t('CRM.PIPELINES.SETTINGS.REMOVE_STAGES_CONFIRM')"
+    :reject-text="$t('CRM.CANCEL')"
+    :on-confirm="confirmStageRemoval"
+    :on-close="closeStageRemovalModal"
+  />
 
   <!-- Delete Pipeline Modal -->
   <woot-delete-modal
