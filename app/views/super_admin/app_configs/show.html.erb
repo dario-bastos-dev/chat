@@ -37,7 +37,9 @@
                                  class: ui(:input, "overflow-scroll font-mono text-xs") %>
             <% elsif config['type'] == 'secret' %>
               <div class="relative">
-                <%= form.password_field "app_config[#{key}]", value: @app_config[key], id: field_id, class: ui(:input, "pe-10") %>
+                <%# Browsers would otherwise fill this and the field above with the saved login, and saving would store it. %>
+                <%= form.password_field "app_config[#{key}]", value: @app_config[key], id: field_id, autocomplete: "new-password",
+                                                              class: ui(:input, "pe-10") %>
                 <%= render "icon_button",
                            extra: "absolute end-1 top-1/2 -translate-y-1/2",
                            aria: { label: t("super_admin.actions.toggle_secret") },

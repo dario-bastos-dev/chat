@@ -21,6 +21,14 @@ RSpec.describe 'Super Admin Application Config API', type: :request do
         expect(response.body).to include(config.value)
       end
 
+      it 'keeps browsers from filling secret settings with the saved login' do
+        sign_in(super_admin, scope: :super_admin)
+        get '/super_admin/app_config?config=general'
+
+        page = Nokogiri::HTML(response.body)
+        expect(page.at_css('#app_config_FIREBASE_CREDENTIALS')['autocomplete']).to eq('new-password')
+      end
+
       it 'shows the MCP server settings page' do
         sign_in(super_admin, scope: :super_admin)
         get '/super_admin/app_config?config=mcp'
