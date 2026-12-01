@@ -38,6 +38,17 @@
         "TITLE": "No pipelines found",
         "DESCRIPTION": "Create your first pipeline to start managing your deals"
       },
+      "SETTINGS": {
+        "NAME_PLACEHOLDER": "Pipeline name...",
+        "STAGES_COUNT": "{count} stages",
+        "DEALS_COUNT": "{count} deals",
+        "STAGES_TITLE": "Pipeline Stages",
+        "STAGES_HELP": "Configure the stages, organized by sales flow group. At least 3 stages in total.",
+        "VISIBILITY": "Visibility",
+        "SET_AS_DEFAULT": "Set as default",
+        "ADD_STAGE": "Add a stage to this group",
+        "STAGE_NAME_PLACEHOLDER": "Stage name"
+      },
       "FORM": {
         "NAME": "Pipeline Name",
         "NAME_PLACEHOLDER": "E.g.: Sales Pipeline",

@@ -38,6 +38,17 @@
         "TITLE": "Nenhum pipeline encontrado",
         "DESCRIPTION": "Crie seu primeiro pipeline para começar a gerenciar seus negócios"
       },
+      "SETTINGS": {
+        "NAME_PLACEHOLDER": "Nome do Pipeline...",
+        "STAGES_COUNT": "{count} etapas",
+        "DEALS_COUNT": "{count} negócios",
+        "STAGES_TITLE": "Etapas do Funil",
+        "STAGES_HELP": "Configure os estágios organizados por grupos de fluxo de vendas. Mínimo de 3 etapas no total.",
+        "VISIBILITY": "Visibilidade",
+        "SET_AS_DEFAULT": "Definir como padrão",
+        "ADD_STAGE": "Adicionar etapa a este grupo",
+        "STAGE_NAME_PLACEHOLDER": "Nome da etapa"
+      },
       "FORM": {
         "NAME": "Nome do Pipeline",
         "NAME_PLACEHOLDER": "Ex: Pipeline de Vendas",
