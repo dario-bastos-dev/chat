@@ -35,7 +35,8 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def update
     @campaign.with_lock do
-      if @campaign.one_off? && !@campaign.active?
+      # Paused exists only in this fork, and a paused campaign can still be resumed, stopped or edited.
+      if @campaign.one_off? && (@campaign.processing? || @campaign.completed?)
         render json: { error: 'The campaign has already started' }, status: :unprocessable_entity
       else
         # The audience keeps its agent, so an admin editing the campaign does not redirect it to their own leads.

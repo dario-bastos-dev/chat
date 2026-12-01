@@ -224,6 +224,42 @@ RSpec.describe 'Campaigns API', type: :request do
         expect(campaign.reload.title).to eq('Updated before sending')
       end
     end
+
+    context 'when paused' do
+      let(:status) { 'paused' }
+
+      it 'resumes sending' do
+        campaign
+
+        expect do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: 'active' }, headers: administrator.create_new_auth_token, as: :json
+        end.to have_enqueued_job(Campaigns::TriggerOneoffCampaignJob).with(campaign).once
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload).to be_active
+      end
+
+      it 'stops the campaign without sending again' do
+        campaign
+
+        expect do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: 'completed' }, headers: administrator.create_new_auth_token, as: :json
+        end.not_to have_enqueued_job(Campaigns::TriggerOneoffCampaignJob)
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload).to be_completed
+      end
+
+      it 'allows editing and stays paused' do
+        patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+              params: { title: 'Updated while paused' }, headers: administrator.create_new_auth_token, as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload).to have_attributes(title: 'Updated while paused', campaign_status: 'paused')
+      end
+    end
   end
 
   describe 'an unavailable campaign' do
