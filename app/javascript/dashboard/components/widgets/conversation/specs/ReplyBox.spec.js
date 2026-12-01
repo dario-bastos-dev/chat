@@ -539,6 +539,94 @@ describe('ReplyBox', () => {
     });
   });
 
+  describe('WhatsApp attachment size limit', () => {
+    const BYTES_PER_MB = 1024 * 1024;
+    const IMAGE = 'image/png';
+    const AUDIO = 'audio/mp3';
+    const VIDEO = 'video/mp4';
+    const DOCUMENT = 'application/pdf';
+
+    const selectFile = async ({ provider, configuredLimit, type, size }) => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Whatsapp', provider },
+        globalConfig: { maximumFileUploadSize: configuredLimit },
+      });
+      await nextTick();
+      const file = new File(['content'], 'attachment', { type });
+      Object.defineProperty(file, 'size', { value: size * BYTES_PER_MB });
+
+      bottomPanel(wrapper).onFileUpload({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        file,
+      });
+      return wrapper;
+    };
+
+    const expectLimit = async ({ limit, ...options }) => {
+      const emit = vi.spyOn(emitter, 'emit');
+      const sizeAlert = [
+        'newToastMessage',
+        expect.objectContaining({ message: 'CONVERSATION.FILE_SIZE_LIMIT' }),
+      ];
+
+      const accepted = await selectFile({ ...options, size: limit });
+      await vi.waitFor(() => expect(accepted.vm.attachedFiles).toHaveLength(1));
+      expect(emit).not.toHaveBeenCalledWith(...sizeAlert);
+      accepted.unmount();
+
+      const rejected = await selectFile({ ...options, size: limit + 1 });
+      expect(emit).toHaveBeenCalledWith(...sizeAlert);
+      expect(rejected.vm.attachedFiles).toHaveLength(0);
+      rejected.unmount();
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    describe.each(['evolution', 'evolution_go'])('on %s', provider => {
+      it.each([
+        { type: IMAGE, configuredLimit: 64 },
+        { type: AUDIO, configuredLimit: 64 },
+        { type: VIDEO, configuredLimit: 64 },
+        { type: DOCUMENT, configuredLimit: 64 },
+        { type: IMAGE, configuredLimit: 4 },
+        { type: AUDIO, configuredLimit: 10 },
+        { type: VIDEO, configuredLimit: 10 },
+        { type: DOCUMENT, configuredLimit: 200 },
+      ])(
+        'limits $type to the configured $configuredLimit MB',
+        async ({ type, configuredLimit }) => {
+          await expectLimit({
+            provider,
+            type,
+            configuredLimit,
+            limit: configuredLimit,
+          });
+        }
+      );
+    });
+
+    describe.each(['whatsapp_cloud', 'default'])('on %s', provider => {
+      it.each([
+        { type: IMAGE, configuredLimit: 200, limit: 5 },
+        { type: AUDIO, configuredLimit: 200, limit: 16 },
+        { type: VIDEO, configuredLimit: 200, limit: 16 },
+        { type: DOCUMENT, configuredLimit: 200, limit: 100 },
+        { type: IMAGE, configuredLimit: 4, limit: 4 },
+        { type: VIDEO, configuredLimit: 10, limit: 10 },
+        { type: DOCUMENT, configuredLimit: 64, limit: 64 },
+      ])(
+        'limits $type to $limit MB when $configuredLimit MB is configured',
+        async ({ type, configuredLimit, limit }) => {
+          await expectLimit({ provider, type, configuredLimit, limit });
+        }
+      );
+    });
+  });
+
   describe('send button after recording audio', () => {
     const inbox = {
       channel_type: 'Channel::Whatsapp',

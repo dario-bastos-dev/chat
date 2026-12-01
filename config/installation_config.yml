@@ -92,7 +92,7 @@
 - name: MAXIMUM_FILE_UPLOAD_SIZE
   value: 40
   display_title: 'Attachment size limit (MB)'
-  description: 'Maximum attachment size in MB allowed for uploads'
+  description: 'Maximum attachment size in MB allowed for uploads. WhatsApp replies through Evolution API and Evolution GO use this value for every file type. WhatsApp Cloud and 360dialog also keep the Meta limits: 5 MB for images, 16 MB for audio and video, and 100 MB for documents. Reload the dashboard after changing it.'
   locked: false
 # ------- End of Account Related Config ------- #
 

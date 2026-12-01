@@ -54,6 +54,17 @@ RSpec.describe 'Super Admin Application Config API', type: :request do
         expect(config['FB_APP_ID']).to eq('FB_APP_ID')
       end
 
+      it 'saves the attachment size limit' do
+        create(:installation_config, name: 'MAXIMUM_FILE_UPLOAD_SIZE', value: 40)
+        expect(GlobalConfig.get_value('MAXIMUM_FILE_UPLOAD_SIZE')).to eq(40)
+
+        sign_in(super_admin, scope: :super_admin)
+        post '/super_admin/app_config?config=general', params: { app_config: { MAXIMUM_FILE_UPLOAD_SIZE: '64' } }
+
+        expect(response).to redirect_to(super_admin_app_config_path(config: 'general'))
+        expect(GlobalConfig.get_value('MAXIMUM_FILE_UPLOAD_SIZE')).to eq('64')
+      end
+
       it 'saves the MCP server settings' do
         sign_in(super_admin, scope: :super_admin)
         post '/super_admin/app_config?config=mcp', params: { app_config: { MCP_SERVER_ENABLED: 'true', MCP_SERVER_READ_ONLY: 'false' } }

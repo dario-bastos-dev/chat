@@ -36,6 +36,11 @@ export default {
         return this.installationLimit;
       }
 
+      // Meta's per-type limits don't apply to the Evolution providers.
+      if (this.isUnofficialWhatsApp) {
+        return this.installationLimit;
+      }
+
       const channelLimit = getMaxUploadSizeByChannel({
         channelType,
         medium: this.inbox?.medium, // e.g. 'sms' | 'whatsapp'
@@ -46,9 +51,11 @@ export default {
         return this.installationLimit;
       }
 
-      // If the installation limit is higher than the channel limit,
-      // we allow it, as modern APIs (like Evolution or WhatsApp Cloud)
-      // often support larger files than the standard 16MB.
+      // Meta rejects files above its limits, so the installation limit can only lower them.
+      if (channelType === INBOX_TYPES.WHATSAPP) {
+        return Math.min(channelLimit, this.installationLimit);
+      }
+
       return Math.max(channelLimit, this.installationLimit);
     },
     alertOverLimit(maxSizeMB) {
