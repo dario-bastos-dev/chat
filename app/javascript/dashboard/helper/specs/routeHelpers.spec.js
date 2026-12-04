@@ -278,6 +278,9 @@ describe('getConversationDashboardRoute', () => {
     expect(
       getConversationDashboardRoute('conversation_through_participating')
     ).toEqual('conversation_participating');
+    expect(
+      getConversationDashboardRoute('conversation_through_pinned')
+    ).toEqual('conversation_pinned');
     expect(getConversationDashboardRoute('conversation_through_inbox')).toEqual(
       'inbox_dashboard'
     );

@@ -23,7 +23,7 @@ RSpec.describe Conversations::SidebarCounter do
       hidden = create(:conversation, account: account, inbox: inbox)
       create(:mention, account: account, conversation: hidden, user: agent)
 
-      expect(counts).to eq(all_count: 2, mentions_count: 0, participating_count: 1, unattended_count: 2)
+      expect(counts).to eq(all_count: 2, mentions_count: 0, participating_count: 1, unattended_count: 2, pinned_count: 0)
     end
   end
 
@@ -53,7 +53,7 @@ RSpec.describe Conversations::SidebarCounter do
     it 'returns zero counts' do
       create(:conversation, account: account, inbox: inbox)
 
-      expect(counts).to eq(all_count: 0, mentions_count: 0, participating_count: 0, unattended_count: 0)
+      expect(counts).to eq(all_count: 0, mentions_count: 0, participating_count: 0, unattended_count: 0, pinned_count: 0)
     end
   end
 end

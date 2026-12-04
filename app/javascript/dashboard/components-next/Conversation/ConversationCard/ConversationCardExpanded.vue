@@ -25,6 +25,7 @@ const props = defineProps({
   isInboxView: { type: Boolean, default: false },
   selectable: { type: Boolean, default: true },
   conversationFirst: { type: Boolean, default: false },
+  isPinned: { type: Boolean, default: false },
 });
 
 const emit = defineEmits([
@@ -217,6 +218,11 @@ const selectedModel = computed({
         class="text-heading-3 my-0 capitalize truncate text-n-slate-12 font-medium w-32 flex-shrink-0"
         :class="orderClass('name')"
       >
+        <Icon
+          v-if="isPinned"
+          icon="i-lucide-pin"
+          class="text-n-slate-11 inline-block align-text-bottom size-3.5"
+        />
         {{ currentContact.name }}
       </h4>
 

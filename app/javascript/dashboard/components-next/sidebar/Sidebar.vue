@@ -278,7 +278,10 @@ watch([accountId, currentUserId], fetchSidebarSortPreferences, {
 watch(
   accountId,
   currentAccountId => {
-    if (currentAccountId) store.dispatch('conversationSidebarCounts/get');
+    if (!currentAccountId) return;
+
+    store.dispatch('conversationSidebarCounts/get');
+    store.dispatch('conversationPins/get');
   },
   { immediate: true }
 );
@@ -466,6 +469,14 @@ const menuItems = computed(() => {
           badgeCount: conversationSidebarCounts.value.participatingCount,
           activeOn: ['conversation_through_participating'],
           to: accountScopedRoute('conversation_participating'),
+        },
+        {
+          name: 'Pinned',
+          label: t('SIDEBAR.PINNED_CONVERSATIONS'),
+          icon: 'i-lucide-pin',
+          badgeCount: conversationSidebarCounts.value.pinnedCount,
+          activeOn: ['conversation_through_pinned'],
+          to: accountScopedRoute('conversation_pinned'),
         },
         {
           name: 'Folders',

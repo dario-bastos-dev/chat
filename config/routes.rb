@@ -213,6 +213,7 @@ Rails.application.routes.draw do
               post :export
               get :unread_counts, to: 'conversations/unread_counts#index'
               get :sidebar_counts, to: 'conversations/sidebar_counts#index'
+              get :pins, to: 'conversations/pins#index'
             end
             scope module: :conversations do
               resources :campaign_history, only: [:index] if ChatwootApp.enterprise?
@@ -228,6 +229,7 @@ Rails.application.routes.draw do
               resources :assignments, only: [:create]
               resources :labels, only: [:create, :index]
               resource :participants, only: [:show, :create, :update, :destroy]
+              resource :pin, only: [:create, :destroy]
               resource :group_participant_conversation, only: [:create]
               resources :group_participants, only: [:create]
               resource :group_invite, only: [:create]

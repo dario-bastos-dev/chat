@@ -889,6 +889,16 @@ describe('#mutations', () => {
       expect(state.allConversations).toEqual([]);
     });
 
+    it('should not add conversation if not found on pinned view', () => {
+      const state = {
+        allConversations: [],
+        conversationFilters: { conversationType: 'pinned' },
+      };
+
+      mutations[types.UPDATE_CONVERSATION](state, { id: 1, status: 'open' });
+      expect(state.allConversations).toEqual([]);
+    });
+
     it('should not add conversation if not found on mention view', () => {
       const state = {
         allConversations: [],

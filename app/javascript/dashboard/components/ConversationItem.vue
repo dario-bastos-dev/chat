@@ -3,6 +3,8 @@ import { computed, ref, watch, inject } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStore, useMapGetter } from 'dashboard/composables/store';
 import { frontendURL, conversationUrl } from 'dashboard/helper/URLHelper';
+import { useAlert } from 'dashboard/composables';
+import { useI18n } from 'vue-i18n';
 import ConversationCard from './widgets/conversation/ConversationCard.vue';
 import ConversationCardExpanded from 'dashboard/components-next/Conversation/ConversationCard/ConversationCardExpanded.vue';
 import ContextMenu from 'dashboard/components/ui/ContextMenu.vue';
@@ -20,6 +22,7 @@ const props = defineProps({
 
 const router = useRouter();
 const store = useStore();
+const { t } = useI18n();
 
 const selectConversation = inject('selectConversation');
 const deSelectConversation = inject('deSelectConversation');
@@ -65,6 +68,10 @@ const currentContact = computed(() =>
 );
 
 const isActiveChat = computed(() => currentChat.value.id === props.source.id);
+
+const isPinned = computed(() =>
+  store.getters['conversationPins/isPinned'](props.source.id)
+);
 
 const inbox = computed(() => {
   const inboxId = props.source.inbox_id;
@@ -167,6 +174,16 @@ const onMarkAsRead = () => {
   closeContextMenu();
 };
 
+const onTogglePin = async () => {
+  closeContextMenu();
+  const action = isPinned.value ? 'unpin' : 'pin';
+  try {
+    await store.dispatch(`conversationPins/${action}`, props.source.id);
+  } catch (error) {
+    useAlert(t('CONVERSATION.CARD_CONTEXT_MENU.PIN_ERROR'));
+  }
+};
+
 const onAssignPriority = priority => {
   assignPriority(priority, props.source.id);
   closeContextMenu();
@@ -191,6 +208,7 @@ const onDeleteConversation = () => {
     :show-assignee="showAssigneeForExpandedCard"
     :show-inbox-name="showInboxName"
     :is-inbox-view="isInboxView"
+    :is-pinned="isPinned"
     @select-conversation="onExpandedSelect"
     @de-select-conversation="onExpandedSelect"
     @click="onCardClick"
@@ -208,6 +226,7 @@ const onDeleteConversation = () => {
     :is-active-chat="isActiveChat"
     :show-assignee="showAssignee"
     :show-inbox-name="showInboxName"
+    :is-pinned="isPinned"
     @click="onCardClick"
     @contextmenu="openContextMenu"
     @select-conversation="selectConversation"
@@ -227,6 +246,7 @@ const onDeleteConversation = () => {
       :priority="source.priority"
       :chat-id="source.id"
       :has-unread-messages="source.unread_count > 0"
+      :is-pinned="isPinned"
       :conversation-labels="source.labels"
       :conversation-url="conversationPath"
       @update-conversation="onUpdateConversation"
@@ -236,6 +256,7 @@ const onDeleteConversation = () => {
       @assign-team="onAssignTeam"
       @mark-as-unread="onMarkAsUnread"
       @mark-as-read="onMarkAsRead"
+      @toggle-pin="onTogglePin"
       @assign-priority="onAssignPriority"
       @delete-conversation="onDeleteConversation"
       @close="closeContextMenu"

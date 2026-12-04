@@ -27,6 +27,17 @@ RSpec.describe Conversations::SidebarCounter do
       expect(counts).to include(all_count: 3, mentions_count: 1, participating_count: 1)
     end
 
+    it 'counts only the open conversations the user pinned' do
+      pinned = create(:conversation, account: account, inbox: inbox)
+      pinned_by_someone_else = create(:conversation, account: account, inbox: inbox)
+      resolved_pinned = create(:conversation, account: account, inbox: inbox, status: :resolved)
+      create(:conversation_pin, conversation: pinned, user: user)
+      create(:conversation_pin, conversation: pinned_by_someone_else)
+      create(:conversation_pin, conversation: resolved_pinned, user: user)
+
+      expect(counts).to include(all_count: 2, pinned_count: 1)
+    end
+
     it 'counts conversations never answered or waiting for a reply' do
       create(:conversation, account: account, inbox: inbox)
       create(:conversation, account: account, inbox: inbox, first_reply_created_at: 1.hour.ago).update!(waiting_since: nil)
@@ -57,7 +68,7 @@ RSpec.describe Conversations::SidebarCounter do
         hidden = create(:conversation, account: account, inbox: create(:inbox, account: account))
         create(:mention, account: account, conversation: hidden, user: user)
 
-        expect(counts).to eq(all_count: 1, mentions_count: 0, participating_count: 0, unattended_count: 1)
+        expect(counts).to eq(all_count: 1, mentions_count: 0, participating_count: 0, unattended_count: 1, pinned_count: 0)
       end
     end
   end

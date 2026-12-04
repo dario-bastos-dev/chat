@@ -275,6 +275,25 @@ describe('#getters', () => {
       expect(result).toEqual(conversationList);
     });
   });
+  describe('#getPinnedChats', () => {
+    it('returns only the pinned conversations matching the page filters', () => {
+      const conversationList = [
+        { id: 1, inbox_id: 2, status: 'open', meta: {} },
+        { id: 2, inbox_id: 2, status: 'open', meta: {} },
+        { id: 3, inbox_id: 2, status: 'resolved', meta: {} },
+      ];
+      const rootGetters = { 'conversationPins/getPinnedIds': [2, 3] };
+
+      const result = getters.getPinnedChats(
+        { allConversations: conversationList },
+        {},
+        {},
+        rootGetters
+      )({ status: 'open' });
+
+      expect(result).toEqual([conversationList[1]]);
+    });
+  });
   describe('#getConversationById', () => {
     it('get conversations based on id', () => {
       const state = {

@@ -114,6 +114,7 @@ export const isAConversationRoute = (
     'team_conversations',
     'folder_conversations',
     'conversation_participating',
+    'conversation_pinned',
   ];
   const extendedRoutes = [
     'inbox_conversation',
@@ -124,6 +125,7 @@ export const isAConversationRoute = (
     'conversations_through_team',
     'conversations_through_folders',
     'conversation_through_participating',
+    'conversation_through_pinned',
   ];
 
   const routes = [
@@ -150,6 +152,8 @@ export const getConversationDashboardRoute = routeName => {
       return 'folder_conversations';
     case 'conversation_through_participating':
       return 'conversation_participating';
+    case 'conversation_through_pinned':
+      return 'conversation_pinned';
     case 'conversation_through_inbox':
       return 'inbox_dashboard';
     default:

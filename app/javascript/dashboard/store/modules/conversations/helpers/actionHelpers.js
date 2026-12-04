@@ -38,6 +38,11 @@ export const isOnParticipatingView = ({ route: { name: routeName } }) => {
   return PARTICIPATING_ROUTES.includes(routeName);
 };
 
+export const isOnPinnedView = ({ route: { name: routeName } }) => {
+  const PINNED_ROUTES = ['conversation_pinned', 'conversation_through_pinned'];
+  return PINNED_ROUTES.includes(routeName);
+};
+
 export const isOnFoldersView = ({ route: { name: routeName } }) => {
   const FOLDER_ROUTES = [
     'folder_conversations',

@@ -105,6 +105,7 @@ const mineChatsList = useMapGetter('getMineChats');
 const allChatList = useMapGetter('getAllStatusChats');
 const unAssignedChatsList = useMapGetter('getUnAssignedChats');
 const participatingChatsList = useMapGetter('getParticipatingChats');
+const pinnedChatsList = useMapGetter('getPinnedChats');
 const chatListLoading = useMapGetter('getChatListLoadingStatus');
 const activeInbox = useMapGetter('getSelectedInbox');
 const conversationStats = useMapGetter('conversationStats/getStats');
@@ -300,6 +301,9 @@ const pageTitle = computed(() => {
   if (props.conversationType === wootConstants.CONVERSATION_TYPE.UNATTENDED) {
     return t('CHAT_LIST.UNATTENDED_HEADING');
   }
+  if (props.conversationType === wootConstants.CONVERSATION_TYPE.PINNED) {
+    return t('CHAT_LIST.PINNED_HEADING');
+  }
   if (hasActiveFolders.value) {
     return activeFolder.value.name;
   }
@@ -334,6 +338,12 @@ const conversationList = computed(() => {
     ) {
       localConversationList = filterByAssigneeTab(
         participatingChatsList.value(filters)
+      );
+    } else if (
+      props.conversationType === wootConstants.CONVERSATION_TYPE.PINNED
+    ) {
+      localConversationList = filterByAssigneeTab(
+        pinnedChatsList.value(filters)
       );
     } else if (activeAssigneeTab.value === 'me') {
       localConversationList = [...mineChatsList.value(filters)];
@@ -629,6 +639,10 @@ function resetAndFetchData() {
   }
   if (props.foldersId) {
     return;
+  }
+  if (props.conversationType === wootConstants.CONVERSATION_TYPE.PINNED) {
+    // Pins made in another session only show up once the ids are reloaded.
+    store.dispatch('conversationPins/get');
   }
   fetchConversations();
 }
