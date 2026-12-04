@@ -436,6 +436,45 @@ describe Whatsapp::Providers::EvolutionGoService do
     end
   end
 
+  describe '#react_to_message' do
+    it 'reacts to a message from the contact' do
+      stub_request(:post, 'https://evogo.test/message/react').to_return(status: 200, body: { message: 'success' }.to_json)
+
+      expect(service.react_to_message('5511988887777', 'wamid-1', '👍', from_me: false)).to be true
+      expect(WebMock).to(
+        have_requested(:post, 'https://evogo.test/message/react')
+          .with(body: { number: '5511988887777@s.whatsapp.net', id: 'wamid-1', reaction: '👍', fromMe: false }.to_json,
+                headers: { 'apikey' => 'instance-token' })
+      )
+    end
+
+    it 'names the author of a group member message' do
+      stub_request(:post, 'https://evogo.test/message/react').to_return(status: 200, body: { message: 'success' }.to_json)
+
+      service.react_to_message('120363111122223333@g.us', 'wamid-1', '👍', from_me: false, participant: '5511988887777@s.whatsapp.net')
+
+      expect(WebMock).to(
+        have_requested(:post, 'https://evogo.test/message/react')
+          .with(body: { number: '120363111122223333@g.us', id: 'wamid-1', reaction: '👍', fromMe: false,
+                        participant: '5511988887777@s.whatsapp.net' }.to_json)
+      )
+    end
+
+    it 'asks EvoGO to remove the reaction when the emoji is blank' do
+      stub_request(:post, 'https://evogo.test/message/react').to_return(status: 200, body: { message: 'success' }.to_json)
+
+      service.react_to_message('5511988887777', 'wamid-1', '', from_me: true)
+
+      expect(WebMock).to have_requested(:post, 'https://evogo.test/message/react').with(body: hash_including('reaction' => 'remove'))
+    end
+
+    it 'reports a refused reaction' do
+      stub_request(:post, 'https://evogo.test/message/react').to_return(status: 500, body: { error: 'client disconnected' }.to_json)
+
+      expect(service.react_to_message('5511988887777', 'wamid-1', '👍', from_me: false)).to be false
+    end
+  end
+
   describe '#get_connection_status' do
     def stub_status(connected:, logged_in:)
       stub_request(:get, 'https://evogo.test/instance/status')

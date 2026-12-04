@@ -1,7 +1,7 @@
 class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::Conversations::BaseController
   before_action :ensure_api_inbox, only: :update
 
-  rescue_from CustomExceptions::MessageEditError do |error|
+  rescue_from CustomExceptions::MessageEditError, CustomExceptions::MessageReactionError do |error|
     render json: { error: error.message }, status: error.http_status
   end
 
@@ -11,6 +11,12 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
 
   def edit
     @message = Messages::EditService.new(message: message, content: params.require(:content)).perform
+  end
+
+  # A blank reaction removes the business's reaction, so the key has to be present but may be empty.
+  def react
+    reactor = Current.user || @resource
+    @message = Messages::ReactService.new(message: message, reaction: params.fetch(:reaction), reactor: reactor).perform
   end
 
   def create

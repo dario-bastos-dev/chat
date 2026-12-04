@@ -223,6 +223,7 @@ Rails.application.routes.draw do
                   post :translate
                   post :retry
                   patch :edit
+                  post :react
                 end
               end
               resource :contact_info_request, only: [:show, :create]

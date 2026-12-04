@@ -821,6 +821,37 @@ describe('#editMessage', () => {
   });
 });
 
+describe('#reactToMessage', () => {
+  it('sends the reaction and stores the returned message', async () => {
+    const message = {
+      id: 2,
+      content_attributes: { reactions: [{ emoji: '👍' }] },
+    };
+    axios.post.mockResolvedValue({ data: message });
+    await actions.reactToMessage(
+      { commit },
+      { conversationId: 1, messageId: 2, reaction: '👍' }
+    );
+    expect(axios.post).toHaveBeenCalledWith(
+      '/api/v1/conversations/1/messages/2/react',
+      { reaction: '👍' }
+    );
+    expect(commit.mock.calls).toEqual([[types.ADD_MESSAGE, message]]);
+  });
+
+  it('keeps the API error so the menu can explain the refusal', async () => {
+    const error = { response: { data: { error: 'not reactable' } } };
+    axios.post.mockRejectedValue(error);
+    await expect(
+      actions.reactToMessage(
+        { commit },
+        { conversationId: 1, messageId: 2, reaction: '' }
+      )
+    ).rejects.toBe(error);
+    expect(commit.mock.calls).toEqual([]);
+  });
+});
+
 describe('#deleteMessage', () => {
   it('sends correct actions if API is success', async () => {
     const [conversationId, messageId] = [1, 1];

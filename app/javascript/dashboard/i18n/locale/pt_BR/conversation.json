@@ -529,6 +529,12 @@
       "LABEL": "Editada",
       "TOOLTIP": "Antes da edição: {content}"
     },
+    "REACTIONS": {
+      "BUSINESS": "Empresa",
+      "CONTACT": "Contato",
+      "REACT_WITH": "Reagir com {emoji}",
+      "MORE": "Mais reações"
+    },
     "CONTEXT_MENU": {
       "COPY": "Copiar",
       "EDIT": "Editar",

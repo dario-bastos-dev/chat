@@ -127,6 +127,14 @@ class MessageApi extends ApiClient {
     );
   }
 
+  // A blank reaction removes the one the business gave.
+  react(conversationID, messageId, reaction) {
+    return axios.post(
+      `${this.url}/${conversationID}/messages/${messageId}/react`,
+      { reaction }
+    );
+  }
+
   retry(conversationID, messageId) {
     return axios.post(
       `${this.url}/${conversationID}/messages/${messageId}/retry`

@@ -515,6 +515,18 @@ const actions = {
     commit(types.ADD_MESSAGE, data);
   },
 
+  reactToMessage: async (
+    { commit },
+    { conversationId, messageId, reaction }
+  ) => {
+    const { data } = await MessageApi.react(
+      conversationId,
+      messageId,
+      reaction
+    );
+    commit(types.ADD_MESSAGE, data);
+  },
+
   deleteConversation: async ({ commit, dispatch }, conversationId) => {
     try {
       await ConversationApi.delete(conversationId);

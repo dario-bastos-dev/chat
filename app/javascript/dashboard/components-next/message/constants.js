@@ -115,3 +115,6 @@ export const VOICE_CALL_END_REASON = {
 
 // WhatsApp rejects an edit sent later than this after the original message.
 export const EDIT_WINDOW_IN_SECONDS = 15 * 60;
+
+// The same shortcuts WhatsApp offers; any other emoji comes from the picker.
+export const QUICK_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];

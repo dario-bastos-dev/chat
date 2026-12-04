@@ -82,6 +82,10 @@ pt_BR:
       not_editable: 'Só é possível editar mensagens de texto enviadas ao WhatsApp pelo Evolution GO.'
       window_expired: 'O WhatsApp só permite editar uma mensagem até 15 minutos depois do envio.'
       provider_failed: 'O WhatsApp não aceitou a edição. Verifique a conexão da caixa de entrada e tente novamente.'
+    message_reaction:
+      invalid_reaction: 'A reação precisa ser um único emoji.'
+      not_reactable: 'Só é possível reagir a mensagens entregues no WhatsApp pelo Evolution GO.'
+      provider_failed: 'O WhatsApp não aceitou a reação. Verifique a conexão da caixa de entrada e tente novamente.'
     notification_subscription:
       voip_attributes_required: Uma assinatura push VoIP precisa de um device_id e um push_token
     account:

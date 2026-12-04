@@ -108,6 +108,10 @@ en:
       not_editable: 'Only text messages sent to WhatsApp through Evolution GO can be edited.'
       window_expired: 'WhatsApp only allows editing a message within 15 minutes of sending it.'
       provider_failed: 'WhatsApp did not accept the edit. Check the inbox connection and try again.'
+    message_reaction:
+      invalid_reaction: 'The reaction must be a single emoji.'
+      not_reactable: 'Only messages delivered on WhatsApp through Evolution GO can receive reactions.'
+      provider_failed: 'WhatsApp did not accept the reaction. Check the inbox connection and try again.'
     bandwidth:
       token_request_failed: "Unable to reach Bandwidth authentication. Please try again later."
       invalid_configuration: 'Provide a valid Bandwidth account ID, application ID, client ID, and client secret.'

@@ -648,6 +648,29 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     false
   end
 
+  # A blank emoji takes the business's reaction away; EvoGO spells that "remove", because it rejects
+  # an empty reaction. `participant` names the author of a group member's message.
+  def react_to_message(phone_number_or_jid, external_id, emoji, from_me:, participant: nil)
+    return false unless evolution_go_configured? && instance_token.present?
+
+    formatted_number = extract_phone_number(phone_number_or_jid)
+    return false if formatted_number.blank? || external_id.blank?
+
+    body = reaction_body(format_recipient_jid(formatted_number), external_id, emoji, from_me, participant)
+    response = evolution_request(:post, "#{api_base_url}/message/react", headers: instance_headers, body: body.to_json, timeout: 10)
+
+    if response.success?
+      Rails.logger.info "[EVOLUTION_GO] Reaction sent. ID: #{external_id}"
+      true
+    else
+      Rails.logger.error "[EVOLUTION_GO] React to message failed: #{response.code} - #{response.body}"
+      false
+    end
+  rescue StandardError => e
+    Rails.logger.error "[EVOLUTION_GO] React to message error: #{e.message}"
+    false
+  end
+
   def send_template(phone_number, _template_info, message)
     # Evolution GO doesn't use WhatsApp Business templates
     send_message(phone_number, message)
@@ -736,6 +759,10 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   # means the webhook finds the message already stored and skips it instead of duplicating it.
   # A fresh id is always generated: campaigns pre-fill source_id with a placeholder that must
   # not reach WhatsApp.
+  def reaction_body(chat_jid, external_id, emoji, from_me, participant)
+    { number: chat_jid, id: external_id, reaction: emoji.presence || 'remove', fromMe: from_me, participant: participant }.compact
+  end
+
   def reserve_source_id(message)
     id = SecureRandom.hex(16).upcase
     message.update_column(:source_id, id)

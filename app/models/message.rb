@@ -43,6 +43,7 @@ class Message < ApplicationRecord
 
   include MessageFilterHelpers
   include Liquidable
+  include MessageReactions
   NUMBER_OF_PERMITTED_ATTACHMENTS = 15
   BOT_SENDER_TYPES = %w[AgentBot Captain::Assistant].freeze
 
@@ -113,6 +114,7 @@ class Message < ApplicationRecord
   # [:data] : Used for structured content types such as voice_call
   # [:history_sync] : Marks a message backfilled from WhatsApp coexistence history, so live-traffic callbacks are skipped
   # [:edit_history] : Texts the message held before each edit, oldest first, with the time each was replaced
+  # [:reactions] : WhatsApp reactions to this message, one per participant (see MessageReactions)
   store :content_attributes, accessors: [:submitted_email, :items, :submitted_values, :email, :in_reply_to, :deleted,
                                          :external_created_at, :story_sender, :story_id, :external_error,
                                          :translations, :translation_failed, :translation_provider, :source_language,

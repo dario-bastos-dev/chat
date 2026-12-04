@@ -81,15 +81,119 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
     end
   end
 
-  describe 'messages with no renderable content' do
-    context 'when it is a reaction' do
-      let(:message_body) { { 'reactionMessage' => { 'text' => '👍' } } }
+  describe 'reactions' do
+    let(:conversation) { create(:conversation, inbox: inbox, account: inbox.account) }
+    let!(:target) do
+      create(:message, conversation: conversation, inbox: inbox, account: inbox.account, message_type: :outgoing,
+                       source_id: 'wamid-target', content: 'proposta enviada')
+    end
+    let(:reaction_text) { '👍' }
+    let(:message_body) { { 'reactionMessage' => { 'key' => { 'ID' => 'wamid-target' }, 'text' => reaction_text } } }
 
-      it 'does not create a blank message' do
+    it 'records the contact reaction on the target without creating a message' do
+      freeze_time do
+        expect { service.perform }.not_to change(Message, :count)
+
+        expect(target.reload.content_attributes['reactions']).to eq(
+          [{ 'emoji' => '👍', 'from_me' => false, 'name' => 'Alex', 'reacted_at' => Time.current.iso8601 }]
+        )
+      end
+    end
+
+    it 'leaves the conversation untouched' do
+      conversation.update!(status: :resolved)
+
+      expect { service.perform }.not_to(change { conversation.reload.slice(:status, :last_activity_at) })
+    end
+
+    it 'replaces the contact previous reaction' do
+      service.perform
+      message_body['reactionMessage']['text'] = '❤️'
+      described_class.new(inbox: inbox, params: params).perform
+
+      expect(target.reload.reactions.pluck('emoji')).to eq(['❤️'])
+    end
+
+    it 'never marks a message belonging to another inbox' do
+      other_inbox = create(:inbox, account: create(:account))
+      foreign = create(:message, inbox: other_inbox, account: other_inbox.account, source_id: 'wamid-target')
+
+      service.perform
+
+      expect(foreign.reload.content_attributes['reactions']).to be_nil
+    end
+
+    context 'when the contact takes the reaction back' do
+      let(:reaction_text) { '' }
+
+      it 'removes it' do
+        target.record_reaction!('emoji' => '👍', 'from_me' => false, 'name' => 'Alex')
+
+        service.perform
+
+        expect(target.reload.reactions).to be_empty
+      end
+    end
+
+    context 'when the reaction is not a single emoji' do
+      let(:reaction_text) { 'x' * 500 }
+
+      it 'records nothing' do
+        service.perform
+
+        expect(target.reload.content_attributes['reactions']).to be_nil
+      end
+    end
+
+    context 'when the reaction targets a message that was never stored' do
+      let(:message_body) { { 'reactionMessage' => { 'key' => { 'ID' => 'wamid-unknown' }, 'text' => '👍' } } }
+
+      it 'creates nothing' do
         expect { service.perform }.not_to change(Message, :count)
       end
     end
 
+    context 'when the business reacted from the phone' do
+      let(:info) { super().merge('IsFromMe' => true) }
+
+      it 'records it as the business reaction' do
+        service.perform
+
+        expect(target.reload.business_reaction).to include('emoji' => '👍', 'from_me' => true)
+      end
+
+      it 'keeps the agent of a dashboard reaction when its echo arrives' do
+        target.record_reaction!('emoji' => '👍', 'from_me' => true, 'name' => 'Agente')
+
+        expect { service.perform }.not_to(change { target.reload.updated_at })
+        expect(target.business_reaction['name']).to eq('Agente')
+      end
+    end
+
+    context 'when it comes from a group member' do
+      let(:channel) do
+        create(:channel_whatsapp, provider: 'evolution_go',
+                                  provider_config: { 'instance_token' => 'token', 'instance_id' => 'id', 'groups_enabled' => true },
+                                  sync_templates: false, validate_provider_config: false, provider_instance_callbacks: false)
+      end
+      let(:info) { super().merge('IsGroup' => true, 'Chat' => '120363111122223333@g.us') }
+
+      it 'keeps one reaction per member' do
+        target.record_reaction!('emoji' => '😂', 'from_me' => false, 'author_jid' => '5511900001111@s.whatsapp.net', 'name' => 'Bia')
+
+        service.perform
+
+        expect(target.reload.reactions.map { |entry| entry.slice('emoji', 'author_jid', 'name') }).to eq(
+          [
+            { 'emoji' => '😂', 'author_jid' => '5511900001111@s.whatsapp.net', 'name' => 'Bia' },
+            { 'emoji' => '👍', 'author_jid' => '5511988887777@s.whatsapp.net', 'name' => 'Alex' }
+          ]
+        )
+      end
+    end
+  end
+
+  describe 'messages with no renderable content' do
     context 'when it is a protocol frame' do
       let(:message_body) { { 'protocolMessage' => { 'type' => 5 } } }
 
