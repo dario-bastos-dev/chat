@@ -25,6 +25,9 @@ const [showActionsDropdown, toggleDropdown] = useToggle(false);
 
 const currentChat = computed(() => store.getters.getSelectedChat);
 const autoTranslate = computed(() => store.getters.getAutoTranslate);
+const isPinned = computed(() =>
+  store.getters['conversationPins/isPinned'](currentChat.value.id)
+);
 
 const actionMenuItems = computed(() => {
   const items = [];
@@ -44,6 +47,15 @@ const actionMenuItems = computed(() => {
       value: 'unmute',
     });
   }
+
+  items.push({
+    icon: isPinned.value ? 'i-lucide-pin-off' : 'i-lucide-pin',
+    label: isPinned.value
+      ? t('CONVERSATION.CARD_CONTEXT_MENU.UNPIN')
+      : t('CONVERSATION.CARD_CONTEXT_MENU.PIN'),
+    action: 'toggle_pin',
+    value: 'toggle_pin',
+  });
 
   items.push({
     icon: 'i-lucide-share',
@@ -85,6 +97,15 @@ const toggleAutoTranslate = async () => {
   }
 };
 
+const togglePin = async () => {
+  const action = isPinned.value ? 'unpin' : 'pin';
+  try {
+    await store.dispatch(`conversationPins/${action}`, currentChat.value.id);
+  } catch {
+    useAlert(t('CONVERSATION.CARD_CONTEXT_MENU.PIN_ERROR'));
+  }
+};
+
 const handleActionClick = ({ action }) => {
   toggleDropdown(false);
 
@@ -94,6 +115,8 @@ const handleActionClick = ({ action }) => {
   } else if (action === 'unmute') {
     store.dispatch('unmuteConversation', currentChat.value.id);
     useAlert(t('CONTACT_PANEL.UNMUTED_SUCCESS'));
+  } else if (action === 'toggle_pin') {
+    togglePin();
   } else if (action === 'send_transcript') {
     toggleEmailModal();
   } else if (action === 'auto_translate') {

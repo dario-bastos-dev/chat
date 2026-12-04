@@ -43,8 +43,21 @@ const DropdownMenuStub = {
   `,
 };
 
-const mountMoreActions = ({ autoTranslate, setAutoTranslate = vi.fn() }) => {
+const mountMoreActions = ({
+  autoTranslate,
+  setAutoTranslate = vi.fn(),
+  pinned = false,
+  pin = vi.fn(),
+  unpin = vi.fn(),
+}) => {
   const store = createStore({
+    modules: {
+      conversationPins: {
+        namespaced: true,
+        getters: { isPinned: () => id => pinned && id === 1 },
+        actions: { pin, unpin },
+      },
+    },
     getters: {
       getSelectedChat: () => ({ id: 1, status: 'open', muted: false }),
       getAutoTranslate: () => ({
@@ -150,5 +163,54 @@ describe('MoreActions auto-translate switch', () => {
     await openMenu(wrapper);
 
     expect(wrapper.find('[data-action="auto_translate"]').exists()).toBe(false);
+  });
+});
+
+describe('MoreActions pin switch', () => {
+  beforeEach(() => {
+    useAlert.mockClear();
+  });
+
+  it('pins the conversation for the agent', async () => {
+    const pin = vi.fn();
+    const wrapper = mountMoreActions({ pin });
+    await openMenu(wrapper);
+
+    const item = wrapper.find('[data-action="toggle_pin"]');
+    expect(item.text()).toBe('CONVERSATION.CARD_CONTEXT_MENU.PIN');
+
+    await item.trigger('click');
+    await flushPromises();
+
+    expect(pin).toHaveBeenCalledWith(expect.anything(), 1);
+    expect(useAlert).not.toHaveBeenCalled();
+  });
+
+  it('unpins a pinned conversation', async () => {
+    const unpin = vi.fn();
+    const wrapper = mountMoreActions({ pinned: true, unpin });
+    await openMenu(wrapper);
+
+    const item = wrapper.find('[data-action="toggle_pin"]');
+    expect(item.text()).toBe('CONVERSATION.CARD_CONTEXT_MENU.UNPIN');
+
+    await item.trigger('click');
+    await flushPromises();
+
+    expect(unpin).toHaveBeenCalledWith(expect.anything(), 1);
+  });
+
+  it('tells the agent when the pin could not be saved', async () => {
+    const wrapper = mountMoreActions({
+      pin: vi.fn().mockRejectedValue(new Error('Failed')),
+    });
+    await openMenu(wrapper);
+
+    await wrapper.find('[data-action="toggle_pin"]').trigger('click');
+    await flushPromises();
+
+    expect(useAlert).toHaveBeenCalledWith(
+      'CONVERSATION.CARD_CONTEXT_MENU.PIN_ERROR'
+    );
   });
 });
