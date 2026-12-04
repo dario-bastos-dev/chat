@@ -441,13 +441,16 @@ const isEvolutionGoInbox = computed(
     inbox.value.provider === 'evolution_go'
 );
 
+const isFailedOrProcessing = computed(
+  () =>
+    props.status === MESSAGE_STATUS.FAILED ||
+    props.status === MESSAGE_STATUS.PROGRESS
+);
+
 // Mirrors Messages::EditService: only a delivered plain text sent through Evolution GO, while
 // WhatsApp still accepts edits.
 const canEditMessage = computed(() => {
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
-  const isFailedOrProcessing =
-    props.status === MESSAGE_STATUS.FAILED ||
-    props.status === MESSAGE_STATUS.PROGRESS;
   const isWithinEditWindow =
     contextMenuOpenedAt.value - props.createdAt < EDIT_WINDOW_IN_SECONDS;
 
@@ -459,7 +462,7 @@ const canEditMessage = computed(() => {
     !!props.content &&
     !hasAttachments &&
     !!props.sourceId &&
-    !isFailedOrProcessing &&
+    !isFailedOrProcessing.value &&
     !isMessageDeleted.value &&
     isWithinEditWindow
   );
@@ -467,9 +470,6 @@ const canEditMessage = computed(() => {
 
 // Mirrors Messages::ReactService: any message WhatsApp delivered through Evolution GO.
 const canReactToMessage = computed(() => {
-  const isFailedOrProcessing =
-    props.status === MESSAGE_STATUS.FAILED ||
-    props.status === MESSAGE_STATUS.PROGRESS;
   const isChatMessage = [
     MESSAGE_TYPES.INCOMING,
     MESSAGE_TYPES.OUTGOING,
@@ -480,7 +480,7 @@ const canReactToMessage = computed(() => {
     isChatMessage &&
     !props.private &&
     !!props.sourceId &&
-    !isFailedOrProcessing &&
+    !isFailedOrProcessing.value &&
     !isMessageDeleted.value
   );
 });
@@ -490,9 +490,6 @@ const contextMenuEnabledOptions = computed(() => {
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
 
   const isOutgoing = props.messageType === MESSAGE_TYPES.OUTGOING;
-  const isFailedOrProcessing =
-    props.status === MESSAGE_STATUS.FAILED ||
-    props.status === MESSAGE_STATUS.PROGRESS;
 
   return {
     copy: hasText,
@@ -500,23 +497,23 @@ const contextMenuEnabledOptions = computed(() => {
     react: canReactToMessage.value,
     delete:
       (hasText || hasAttachments) &&
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value,
     cannedResponse: isOutgoing && hasText && !isMessageDeleted.value,
-    copyLink: !isFailedOrProcessing,
+    copyLink: !isFailedOrProcessing.value,
     translate:
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value &&
       hasText &&
       !isAutoTranslated.value,
     replyTo:
       !props.private &&
       props.inboxSupportsReplyTo.outgoing &&
-      !isFailedOrProcessing,
+      !isFailedOrProcessing.value,
     forwardEmail:
       props.isEmailInbox &&
       !props.private &&
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value,
     report:
       isOnChatwootCloud.value &&
