@@ -68,6 +68,17 @@ describe Messages::ReactService do
     expect(message.reload.reactions).to be_empty
   end
 
+  it 'keeps the agent name when the webhook echo is recorded before WhatsApp answers' do
+    allow(provider).to receive(:react_to_message) do
+      message.record_reaction!('emoji' => '👍', 'from_me' => true)
+      true
+    end
+
+    service.perform
+
+    expect(message.reload.business_reaction['name']).to eq('Ana')
+  end
+
   it 'does not call WhatsApp again for the reaction already in place' do
     message.record_reaction!('emoji' => '👍', 'from_me' => true, 'name' => 'Ana')
 

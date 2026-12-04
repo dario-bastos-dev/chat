@@ -30,7 +30,7 @@ module MessageReactions
   def record_reaction!(reaction)
     with_lock do
       previous, others = reactions.partition { |entry| same_reaction_author?(entry, reaction) }
-      next false if previous.first&.dig('emoji') == reaction['emoji'].presence
+      next false if already_recorded?(previous.first, reaction)
 
       updated = others
       updated += [reaction.merge('reacted_at' => Time.current.iso8601)] if reaction['emoji'].present?
@@ -39,6 +39,14 @@ module MessageReactions
   end
 
   private
+
+  # The echo of a dashboard reaction carries no name and can land before the dashboard records its
+  # own: the same emoji then counts as new only when it brings the name of who reacted.
+  def already_recorded?(previous, reaction)
+    return false unless previous&.dig('emoji') == reaction['emoji'].presence
+
+    reaction['name'].blank? || previous&.dig('name') == reaction['name']
+  end
 
   def same_reaction_author?(entry, reaction)
     entry['from_me'] == reaction['from_me'] && entry['author_jid'] == reaction['author_jid']
