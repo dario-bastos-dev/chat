@@ -27,7 +27,7 @@ RSpec.describe Conversations::SidebarCounter do
       expect(counts).to include(all_count: 3, mentions_count: 1, participating_count: 1)
     end
 
-    it 'counts only the open conversations the user pinned' do
+    it 'counts the conversations the user pinned in every status' do
       pinned = create(:conversation, account: account, inbox: inbox)
       pinned_by_someone_else = create(:conversation, account: account, inbox: inbox)
       resolved_pinned = create(:conversation, account: account, inbox: inbox, status: :resolved)
@@ -35,7 +35,7 @@ RSpec.describe Conversations::SidebarCounter do
       create(:conversation_pin, conversation: pinned_by_someone_else)
       create(:conversation_pin, conversation: resolved_pinned, user: user)
 
-      expect(counts).to include(all_count: 2, pinned_count: 1)
+      expect(counts).to include(all_count: 2, pinned_count: 2)
     end
 
     it 'counts conversations never answered or waiting for a reply' do
@@ -47,7 +47,7 @@ RSpec.describe Conversations::SidebarCounter do
       expect(counts[:unattended_count]).to eq(2)
     end
 
-    it 'computes every count in a single query' do
+    it 'computes the open conversation counts in a single scan and the pinned count apart' do
       create(:conversation, account: account, inbox: inbox)
       counter = described_class.new(account: account, user: user)
       count_queries = []
@@ -55,7 +55,8 @@ RSpec.describe Conversations::SidebarCounter do
 
       ActiveSupport::Notifications.subscribed(callback, 'sql.active_record') { counter.perform }
 
-      expect(count_queries.size).to eq(1)
+      expect(count_queries.size).to eq(2)
+      expect(count_queries.count { |sql| sql.include?('conversation_pins') }).to eq(1)
     end
 
     context 'when the user is an agent' do
@@ -67,6 +68,7 @@ RSpec.describe Conversations::SidebarCounter do
         create(:conversation, account: account, inbox: inbox)
         hidden = create(:conversation, account: account, inbox: create(:inbox, account: account))
         create(:mention, account: account, conversation: hidden, user: user)
+        create(:conversation_pin, conversation: hidden, user: user)
 
         expect(counts).to eq(all_count: 1, mentions_count: 0, participating_count: 0, unattended_count: 1, pinned_count: 0)
       end

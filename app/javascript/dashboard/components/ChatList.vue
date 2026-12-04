@@ -21,7 +21,7 @@ import ConversationResolveAttributesModal from 'dashboard/components-next/Conver
 import { useUISettings } from 'dashboard/composables/useUISettings';
 import { useAlert } from 'dashboard/composables';
 import { useBulkActions } from 'dashboard/composables/chatlist/useBulkActions';
-import { usePinnedViewAssigneeTab } from 'dashboard/composables/chatlist/usePinnedViewAssigneeTab';
+import { usePinnedViewFilters } from 'dashboard/composables/chatlist/usePinnedViewFilters';
 import { useFilter } from 'shared/composables/useFilter';
 import { useTrack } from 'dashboard/composables';
 import { useI18n } from 'vue-i18n';
@@ -199,10 +199,16 @@ const assigneeTabItems = computed(() => {
   }));
 });
 
-const { syncAssigneeTab } = usePinnedViewAssigneeTab({
+const { syncPinnedViewFilters } = usePinnedViewFilters({
   activeAssigneeTab,
+  activeStatus,
   conversationType: computed(() => props.conversationType),
   assigneeTabItems,
+  statusOutsidePinnedView: computed(
+    () =>
+      uiSettings.value.conversations_filter_by?.status ||
+      wootConstants.STATUS_TYPE.OPEN
+  ),
 });
 
 const showAssigneeInConversationCard = computed(() => {
@@ -881,9 +887,9 @@ useEmitter(CMD_SWITCH_TAB, updateAssigneeTab);
 useEmitter(CMD_MARK_UNREAD, markAsUnread);
 
 onMounted(() => {
-  syncAssigneeTab();
   store.dispatch('setChatListFilters', conversationFilters.value);
   setFiltersFromUISettings();
+  syncPinnedViewFilters();
   store.dispatch('setChatStatusFilter', activeStatus.value);
   store.dispatch('setChatSortFilter', activeSortBy.value);
   if (!applyRouteFilters()) resetAndFetchData();
@@ -985,7 +991,8 @@ watch(
 watch(
   computed(() => props.conversationType),
   () => {
-    syncAssigneeTab();
+    syncPinnedViewFilters();
+    store.dispatch('setChatStatusFilter', activeStatus.value);
     resetAndFetchData();
   }
 );
