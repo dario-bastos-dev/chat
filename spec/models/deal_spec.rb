@@ -210,4 +210,130 @@ RSpec.describe Deal do
       expect(events).to be_empty
     end
   end
+
+  describe '.sorted_by' do
+    it 'puts the most recent activity first and deals without activity last' do
+      idle = build_deal.tap { |deal| deal.update!(last_activity_at: 5.days.ago) }
+      never = build_deal.tap { |deal| deal.update!(last_activity_at: nil) }
+      busy = build_deal.tap { |deal| deal.update!(last_activity_at: 1.hour.ago) }
+
+      expect(described_class.sorted_by('last_activity_at_desc')).to eq([busy, idle, never])
+    end
+
+    it 'puts deals idle the longest first, starting with those without activity' do
+      idle = build_deal.tap { |deal| deal.update!(last_activity_at: 5.days.ago) }
+      never = build_deal.tap { |deal| deal.update!(last_activity_at: nil) }
+      busy = build_deal.tap { |deal| deal.update!(last_activity_at: 1.hour.ago) }
+
+      expect(described_class.sorted_by('last_activity_at_asc')).to eq([never, idle, busy])
+    end
+
+    it 'orders by value' do
+      small = build_deal(value: 100)
+      big = build_deal(value: 2500)
+
+      expect(described_class.sorted_by('value_desc')).to eq([big, small])
+      expect(described_class.sorted_by('value_asc')).to eq([small, big])
+    end
+
+    it 'follows the saved position for manual' do
+      first = build_deal
+      second = build_deal
+      second.update!(position: first.position - 10)
+
+      expect(described_class.sorted_by('manual')).to eq([second, first])
+    end
+
+    it 'falls back to the recent activity order for an unknown key' do
+      idle = build_deal.tap { |deal| deal.update!(last_activity_at: 5.days.ago) }
+      busy = build_deal.tap { |deal| deal.update!(last_activity_at: 1.hour.ago) }
+
+      expect(described_class.sorted_by('unknown')).to eq([busy, idle])
+    end
+  end
+
+  describe 'manual position' do
+    let(:gap) { DealPositioning::POSITION_GAP }
+
+    def stage_order(stage)
+      described_class.where(stage_id: stage.id).sorted_by('manual').to_a
+    end
+
+    it 'puts a new deal on top of its stage' do
+      older = build_deal
+      newer = build_deal
+
+      expect(newer.position).to eq(older.position - gap)
+      expect(stage_order(entry_stage)).to eq([newer, older])
+    end
+
+    it 'puts a deal on top of the stage it enters' do
+      waiting = build_deal(stage: active_stage)
+      arriving = build_deal
+
+      arriving.update!(stage: active_stage)
+
+      expect(stage_order(active_stage)).to eq([arriving, waiting])
+    end
+
+    it 'drops a deal between its neighbours' do
+      bottom = build_deal(stage: active_stage)
+      top = build_deal(stage: active_stage)
+      deal = build_deal
+
+      expect { deal.move_to_stage!(active_stage, previous_deal: top, next_deal: bottom) }
+        .not_to(change { bottom.reload.position })
+      expect(stage_order(active_stage)).to eq([top, deal, bottom])
+    end
+
+    it 'moves the lower deals down when the neighbours have no gap left' do
+      bottom = build_deal(stage: active_stage)
+      top = build_deal(stage: active_stage)
+      bottom.update!(position: top.position + 1)
+      deal = build_deal
+
+      deal.move_to_stage!(active_stage, previous_deal: top, next_deal: bottom)
+
+      expect(stage_order(active_stage)).to eq([top, deal, bottom])
+    end
+
+    # Antes do backfill, todos os negocios estavam na posicao 0.
+    it 'keeps the tie order when the neighbours share a position' do
+      top = build_deal(stage: active_stage)
+      bottom = build_deal(stage: active_stage)
+      [top, bottom].each { |neighbour| neighbour.update!(position: 0) }
+      deal = build_deal
+
+      deal.move_to_stage!(active_stage, previous_deal: top, next_deal: bottom)
+
+      expect(stage_order(active_stage)).to eq([top, deal, bottom])
+    end
+
+    it 'drops a deal at the bottom or at the top of the stage' do
+      only = build_deal(stage: active_stage)
+      last = build_deal
+      first = build_deal
+
+      last.move_to_stage!(active_stage, previous_deal: only)
+      first.move_to_stage!(active_stage, next_deal: only)
+
+      expect(stage_order(active_stage)).to eq([first, only, last])
+    end
+
+    # Reordenar nao e atividade: nao tira o negocio da estagnacao nem avisa
+    # webhooks e automacoes.
+    it 'reorders inside the same stage without counting as activity' do
+      bottom = build_deal
+      top = build_deal
+      deal = build_deal
+      deal.update!(last_activity_at: 5.days.ago)
+      events = []
+      allow(Rails.configuration.dispatcher).to receive(:dispatch) { |name, *| events << name }
+
+      expect { deal.move_to_stage!(entry_stage, previous_deal: top, next_deal: bottom) }
+        .not_to(change { deal.reload.last_activity_at })
+      expect(stage_order(entry_stage)).to eq([top, deal, bottom])
+      expect(events).to be_empty
+    end
+  end
 end

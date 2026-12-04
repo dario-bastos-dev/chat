@@ -77,10 +77,14 @@ class DealsAPI extends ApiClient {
     });
   }
 
-  move(dealId, stageId, position = null) {
-    const payload = { stage_id: stageId };
-    if (position !== null) payload.position = position;
-    return axios.patch(`${this.url}/${dealId}/move`, payload);
+  // Os vizinhos so vem na ordem manual: os cards logo acima e logo abaixo de
+  // onde este foi solto, para o servidor gravar a posicao entre eles.
+  move(dealId, stageId, { previousDealId = null, nextDealId = null } = {}) {
+    return axios.patch(`${this.url}/${dealId}/move`, {
+      stage_id: stageId,
+      previous_deal_id: previousDealId,
+      next_deal_id: nextDealId,
+    });
   }
 
   assign(dealId, assigneeId) {

@@ -113,8 +113,7 @@ describe('#actions', () => {
       });
     });
 
-    // A ordem da coluna vem da data: o board recebe a ordenacao, nao o indice
-    // em que o card foi solto.
+    // Fora da ordem manual o board reposiciona o card pela ordenacao.
     it('repositions the card on the board by the current sort', async () => {
       DealsAPI.move.mockResolvedValue({ data: { id: 1, stage_id: 2 } });
       await actions.move(
@@ -126,18 +125,47 @@ describe('#actions', () => {
         fromStageId: 1,
         toStageId: 2,
         sort: 'created_at_asc',
+        previousDealId: null,
       });
     });
 
-    // `position` virou dado que ninguem le desde que a ordem passou a ser
-    // por data; o move so troca a etapa.
-    it('does not send a position to the API', async () => {
+    it('sends no neighbours to the API outside the manual order', async () => {
       DealsAPI.move.mockResolvedValue({ data: { id: 1, stage_id: 2 } });
       await actions.move(
         { commit, getters },
-        { id: 1, fromStageId: 1, stageId: 2, sort: 'created_at_desc' }
+        { id: 1, fromStageId: 1, stageId: 2, sort: 'last_activity_at_desc' }
       );
-      expect(DealsAPI.move).toHaveBeenCalledWith(1, 2);
+      expect(DealsAPI.move).toHaveBeenCalledWith(1, 2, {
+        previousDealId: null,
+        nextDealId: null,
+      });
+    });
+
+    // Na ordem manual o servidor grava a posicao entre os cards vizinhos.
+    it('sends the drop neighbours to the API in the manual order', async () => {
+      DealsAPI.move.mockResolvedValue({ data: { id: 1, stage_id: 2 } });
+      await actions.move(
+        { commit, getters },
+        {
+          id: 1,
+          fromStageId: 1,
+          stageId: 2,
+          sort: 'manual',
+          previousDealId: 7,
+          nextDealId: 9,
+        }
+      );
+      expect(DealsAPI.move).toHaveBeenCalledWith(1, 2, {
+        previousDealId: 7,
+        nextDealId: 9,
+      });
+      expect(commit).toHaveBeenCalledWith(types.MOVE_DEAL_ON_BOARD, {
+        dealId: 1,
+        fromStageId: 1,
+        toStageId: 2,
+        sort: 'manual',
+        previousDealId: 7,
+      });
     });
   });
 });

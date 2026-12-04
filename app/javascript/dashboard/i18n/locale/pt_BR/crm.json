@@ -217,8 +217,13 @@
     "SORT": {
       "TOOLTIP": "Ordenar negócios",
       "ORDER_BY": "Ordenar por",
-      "CREATED_AT_DESC": "Mais recentes primeiro",
-      "CREATED_AT_ASC": "Mais antigos primeiro"
+      "LAST_ACTIVITY_AT_DESC": "Atividade mais recente",
+      "LAST_ACTIVITY_AT_ASC": "Parados há mais tempo",
+      "CREATED_AT_DESC": "Criados mais recentemente",
+      "CREATED_AT_ASC": "Criados há mais tempo",
+      "VALUE_DESC": "Maior valor",
+      "VALUE_ASC": "Menor valor",
+      "MANUAL": "Manual (arraste para ordenar)"
     },
     "FILTERS": {
       "TITLE": "Filtros do Kanban",

@@ -193,6 +193,116 @@ describe('#mutations', () => {
     });
   });
 
+  describe('MOVE_DEAL_ON_BOARD with the activity and manual orders', () => {
+    // Etapa 10 com um negocio parado; etapa 20 com tres em ordem manual.
+    const buildBoard = () => ({
+      board: {
+        stages: [
+          {
+            id: 10,
+            total_count: 1,
+            total_value: 0,
+            deals: [
+              {
+                id: 1,
+                position: 0,
+                last_activity_at: '2026-08-01T10:00:00.000Z',
+              },
+            ],
+          },
+          {
+            id: 20,
+            total_count: 3,
+            total_value: 0,
+            deals: [
+              {
+                id: 2,
+                position: 0,
+                last_activity_at: '2026-09-20T10:00:00.000Z',
+              },
+              {
+                id: 3,
+                position: 1024,
+                last_activity_at: '2026-09-10T10:00:00.000Z',
+              },
+              {
+                id: 4,
+                position: 2048,
+                last_activity_at: '2026-09-15T10:00:00.000Z',
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    // Mudar de etapa e atividade no servidor: o card parado vai para o topo.
+    it('puts a deal that changed stage first in the recent activity order', () => {
+      const state = buildBoard();
+
+      mutations[types.MOVE_DEAL_ON_BOARD](state, {
+        dealId: 1,
+        fromStageId: 10,
+        toStageId: 20,
+        sort: 'last_activity_at_desc',
+      });
+
+      expect(state.board.stages[1].deals.map(deal => deal.id)).toEqual([
+        1, 2, 4, 3,
+      ]);
+    });
+
+    it('drops the deal right after its upper neighbour in the manual order', () => {
+      const state = buildBoard();
+
+      mutations[types.MOVE_DEAL_ON_BOARD](state, {
+        dealId: 1,
+        fromStageId: 10,
+        toStageId: 20,
+        sort: 'manual',
+        previousDealId: 3,
+      });
+
+      expect(state.board.stages[1].deals.map(deal => deal.id)).toEqual([
+        2, 3, 1, 4,
+      ]);
+    });
+
+    it('drops the deal on top when it has no upper neighbour', () => {
+      const state = buildBoard();
+
+      mutations[types.MOVE_DEAL_ON_BOARD](state, {
+        dealId: 1,
+        fromStageId: 10,
+        toStageId: 20,
+        sort: 'manual',
+        previousDealId: null,
+      });
+
+      expect(state.board.stages[1].deals.map(deal => deal.id)).toEqual([
+        1, 2, 3, 4,
+      ]);
+    });
+
+    // Reordenar na mesma etapa nao conta como atividade nem mexe nos totais.
+    it('reorders inside the same stage without touching counters or activity', () => {
+      const state = buildBoard();
+
+      mutations[types.MOVE_DEAL_ON_BOARD](state, {
+        dealId: 2,
+        fromStageId: 20,
+        toStageId: 20,
+        sort: 'manual',
+        previousDealId: 4,
+      });
+
+      const target = state.board.stages[1];
+      expect(target.deals.map(deal => deal.id)).toEqual([3, 4, 2]);
+      expect(target.total_count).toBe(3);
+      expect(target.deals[2].last_activity_at).toBe('2026-09-20T10:00:00.000Z');
+    });
+  });
+
   describe('SET_DEAL_BOARD', () => {
     const emptyBoard = () => ({
       board: { stages: [], loadingStageIds: [], assignees: [] },

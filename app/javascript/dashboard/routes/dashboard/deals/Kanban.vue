@@ -6,7 +6,7 @@ import DealForm from './components/DealForm.vue';
 import BulkLabelsModal from './components/BulkLabelsModal.vue';
 import KanbanSortMenu from './components/KanbanSortMenu.vue';
 import KanbanFiltersPanel from './components/KanbanFiltersPanel.vue';
-import { DEFAULT_DEAL_SORT } from 'dashboard/helper/dealSort';
+import { DEAL_SORTS, DEFAULT_DEAL_SORT } from 'dashboard/helper/dealSort';
 import { useUISettings } from 'dashboard/composables/useUISettings';
 import BulkAttributesModal from './components/BulkAttributesModal.vue';
 import BulkScheduleModal from './components/BulkScheduleModal.vue';
@@ -144,6 +144,9 @@ export default {
       set(value) {
         this.updateUISettings({ deals_kanban_sort_by: value });
       },
+    },
+    isManualSort() {
+      return this.sortBy === DEAL_SORTS.MANUAL;
     },
     activeFilterCount() {
       return [
@@ -360,12 +363,20 @@ export default {
       this.filters = emptyFilters();
       this.selectedDealIds = [];
     },
+    // Fora da ordem manual so mudar de etapa importa: a coluna se reordena
+    // sozinha. Na manual, a posicao e guardada entre os cards vizinhos.
     async onDragEnd(event) {
       const dealId = Number(event.item.getAttribute('data-deal-id'));
       const fromStageId = Number(event.from.getAttribute('data-stage-id'));
       const newStageId = Number(event.to.getAttribute('data-stage-id'));
-      // Solto de volta na propria etapa: nada mudou, nao ha o que salvar.
-      if (!dealId || !newStageId || fromStageId === newStageId) return;
+      if (!dealId || !newStageId) return;
+
+      const sameStage = fromStageId === newStageId;
+      if (
+        sameStage &&
+        (!this.isManualSort || event.oldIndex === event.newIndex)
+      )
+        return;
 
       try {
         await this.moveDeal({
@@ -373,12 +384,24 @@ export default {
           fromStageId,
           stageId: newStageId,
           sort: this.sortBy,
+          ...(this.isManualSort && this.dropNeighbors(newStageId, dealId)),
         });
       } catch (error) {
         this.$toast.error(this.$t('CRM.DEALS.MOVE_ERROR'));
         // Reload deals on error
         this.fetchBoardData();
       }
+    },
+    // O draggable ja pos o card no array da coluna de destino quando o drag
+    // termina, entao os vizinhos sao os que ficaram ao lado dele ali.
+    dropNeighbors(stageId, dealId) {
+      const deals =
+        this.boardStages.find(stage => stage.id === stageId)?.deals || [];
+      const index = deals.findIndex(deal => deal.id === dealId);
+      return {
+        previousDealId: deals[index - 1]?.id ?? null,
+        nextDealId: deals[index + 1]?.id ?? null,
+      };
     },
     openCreateDealModal(stageId = null) {
       this.selectedStageId = stageId || this.stages[0]?.id;
@@ -1024,7 +1047,7 @@ export default {
         <Draggable
           v-model="stage.deals"
           :group="{ name: 'deals' }"
-          :sort="false"
+          :sort="isManualSort"
           item-key="id"
           :data-stage-id="stage.id"
           class="flex-1 p-2 space-y-2 overflow-y-auto"

@@ -273,8 +273,13 @@
     "SORT": {
       "TOOLTIP": "Sort deals",
       "ORDER_BY": "Order by",
+      "LAST_ACTIVITY_AT_DESC": "Most recent activity",
+      "LAST_ACTIVITY_AT_ASC": "Idle the longest",
       "CREATED_AT_DESC": "Newest first",
-      "CREATED_AT_ASC": "Oldest first"
+      "CREATED_AT_ASC": "Oldest first",
+      "VALUE_DESC": "Highest value",
+      "VALUE_ASC": "Lowest value",
+      "MANUAL": "Manual (drag to reorder)"
     },
     "FILTERS": {
       "TITLE": "Kanban filters",
