@@ -5,6 +5,16 @@ import PipelinesAPI from '../../api/pipelines';
 import { compareDeals, DEAL_SORTS } from '../../helper/dealSort';
 
 const DEALS_PER_STAGE = 20;
+// Espelha PipelinesController::MAX_DEALS_PER_STAGE.
+const MAX_DEALS_PER_STAGE = 100;
+
+// Quantos negocios por etapa pedir numa recarga em tempo real: o bastante para
+// a coluna que mais carregou continuar com todas as paginas que ja tinha.
+const loadedPageSize = stages => {
+  const deepest = Math.max(0, ...stages.map(stage => stage.deals.length));
+  const pages = Math.max(1, Math.ceil(deepest / DEALS_PER_STAGE));
+  return Math.min(pages * DEALS_PER_STAGE, MAX_DEALS_PER_STAGE);
+};
 
 export const state = {
   records: [],
@@ -117,14 +127,18 @@ export const actions = {
     }
   },
 
+  // `keepLoaded` e para recargas em tempo real: sem ele, quem rolou uma coluna
+  // e carregou mais paginas a veria voltar para a primeira a cada aviso.
   fetchBoard: async function fetchBoard(
-    { commit },
-    { pipelineId, filters = {} }
+    { commit, state: _state },
+    { pipelineId, filters = {}, keepLoaded = false }
   ) {
     commit(types.SET_DEALS_UI_FLAG, { isFetching: true });
     try {
       const response = await PipelinesAPI.board(pipelineId, {
-        per_stage: DEALS_PER_STAGE,
+        per_stage: keepLoaded
+          ? loadedPageSize(_state.board.stages)
+          : DEALS_PER_STAGE,
         ...filters,
       });
       commit(types.SET_DEAL_BOARD, response.data);

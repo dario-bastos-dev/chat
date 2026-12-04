@@ -43,3 +43,9 @@ export const compareDeals = sortBy => {
   return (a, b) =>
     direction * (compareValues(field(a), field(b)) || a.id - b.id);
 };
+
+// Ordens que uma mensagem recebida muda: so nelas o aviso deal.activity
+// justifica recarregar o board.
+export const sortFollowsActivity = sortBy =>
+  sortBy === DEAL_SORTS.LAST_ACTIVITY_DESC ||
+  sortBy === DEAL_SORTS.LAST_ACTIVITY_ASC;

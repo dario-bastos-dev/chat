@@ -6,7 +6,11 @@ import DealForm from './components/DealForm.vue';
 import BulkLabelsModal from './components/BulkLabelsModal.vue';
 import KanbanSortMenu from './components/KanbanSortMenu.vue';
 import KanbanFiltersPanel from './components/KanbanFiltersPanel.vue';
-import { DEAL_SORTS, DEFAULT_DEAL_SORT } from 'dashboard/helper/dealSort';
+import {
+  DEAL_SORTS,
+  DEFAULT_DEAL_SORT,
+  sortFollowsActivity,
+} from 'dashboard/helper/dealSort';
 import { useUISettings } from 'dashboard/composables/useUISettings';
 import BulkAttributesModal from './components/BulkAttributesModal.vue';
 import BulkScheduleModal from './components/BulkScheduleModal.vue';
@@ -75,6 +79,10 @@ export default {
       isBulkDelete: false,
       filterDebounce: null,
       realtimeDebounce: null,
+      // Recarga em tempo real que chegou no meio de um arrasto: trocar as
+      // colunas por baixo do draggable fazia o card voltar ou sumir.
+      isDragging: false,
+      refetchAfterDrag: false,
     };
   },
   computed: {
@@ -218,9 +226,11 @@ export default {
     document.addEventListener('click', this.handleClickOutside);
     document.addEventListener('click', this.handleClickOutsideBulk);
     emitter.on(BUS_EVENTS.DEAL_CHANGED, this.onRemoteDealChange);
+    emitter.on(BUS_EVENTS.DEAL_ACTIVITY, this.onRemoteDealActivity);
   },
   beforeUnmount() {
     emitter.off(BUS_EVENTS.DEAL_CHANGED, this.onRemoteDealChange);
+    emitter.off(BUS_EVENTS.DEAL_ACTIVITY, this.onRemoteDealActivity);
     clearTimeout(this.realtimeDebounce);
     clearTimeout(this.filterDebounce);
     document.removeEventListener('click', this.handleClickOutside);
@@ -250,15 +260,27 @@ export default {
       await this.fetchBoardData();
     },
     // Uma rajada de eventos (import, movimentacao em lote) vira um refetch so.
+    // A recarga mantem as paginas ja carregadas e espera o fim de um arrasto.
     onRemoteDealChange() {
       clearTimeout(this.realtimeDebounce);
-      this.realtimeDebounce = setTimeout(() => this.fetchBoardData(), 1500);
+      this.realtimeDebounce = setTimeout(() => {
+        if (this.isDragging) {
+          this.refetchAfterDrag = true;
+          return;
+        }
+        this.fetchBoardData({ keepLoaded: true });
+      }, 1500);
     },
-    async fetchBoardData() {
+    // Mensagens so mudam a ordem das colunas quando ela segue a atividade.
+    onRemoteDealActivity() {
+      if (sortFollowsActivity(this.sortBy)) this.onRemoteDealChange();
+    },
+    async fetchBoardData({ keepLoaded = false } = {}) {
       try {
         await this.fetchBoard({
           pipelineId: this.pipelineId,
           filters: this.boardFilters,
+          keepLoaded,
         });
       } catch (error) {
         this.$toast.error(this.$t('CRM.DEALS.LOAD_ERROR'));
@@ -365,7 +387,18 @@ export default {
     },
     // Fora da ordem manual so mudar de etapa importa: a coluna se reordena
     // sozinha. Na manual, a posicao e guardada entre os cards vizinhos.
+    onDragStart() {
+      this.isDragging = true;
+    },
     async onDragEnd(event) {
+      this.isDragging = false;
+      await this.saveDrop(event);
+      if (!this.refetchAfterDrag) return;
+
+      this.refetchAfterDrag = false;
+      this.fetchBoardData({ keepLoaded: true });
+    },
+    async saveDrop(event) {
       const dealId = Number(event.item.getAttribute('data-deal-id'));
       const fromStageId = Number(event.from.getAttribute('data-stage-id'));
       const newStageId = Number(event.to.getAttribute('data-stage-id'));
@@ -1052,6 +1085,7 @@ export default {
           :data-stage-id="stage.id"
           class="flex-1 p-2 space-y-2 overflow-y-auto"
           ghost-class="opacity-50"
+          @start="onDragStart"
           @end="onDragEnd"
           @scroll.passive="onStageScroll($event, stage)"
         >

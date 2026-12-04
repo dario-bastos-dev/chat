@@ -1,8 +1,10 @@
 import { actions } from '../../deals';
 import types from '../../../mutation-types';
 import DealsAPI from '../../../../api/deals';
+import PipelinesAPI from '../../../../api/pipelines';
 
 vi.mock('../../../../api/deals');
+vi.mock('../../../../api/pipelines');
 
 const commit = vi.fn();
 const state = { filters: {} };
@@ -91,6 +93,53 @@ describe('#actions', () => {
       expect(commit).toHaveBeenCalledWith(types.SET_DEALS_UI_FLAG, {
         isDeleting: false,
       });
+    });
+  });
+
+  describe('#fetchBoard', () => {
+    const boardState = loadedCounts => ({
+      board: {
+        stages: loadedCounts.map((count, index) => ({
+          id: index + 1,
+          deals: Array.from({ length: count }, (_, id) => ({ id })),
+        })),
+      },
+    });
+
+    beforeEach(() => {
+      PipelinesAPI.board.mockResolvedValue({ data: { stages: [] } });
+    });
+
+    it('asks for the first page of every stage on a fresh load', async () => {
+      await actions.fetchBoard(
+        { commit, state: boardState([45]) },
+        { pipelineId: 7, filters: { sort: 'manual' } }
+      );
+
+      expect(PipelinesAPI.board).toHaveBeenCalledWith(7, {
+        per_stage: 20,
+        sort: 'manual',
+      });
+    });
+
+    // Recarga em tempo real: a coluna que ja carregou mais paginas nao pode
+    // voltar para 20 cards e perder a rolagem.
+    it('keeps as many pages as the deepest stage already loaded', async () => {
+      await actions.fetchBoard(
+        { commit, state: boardState([45, 3]) },
+        { pipelineId: 7, keepLoaded: true }
+      );
+
+      expect(PipelinesAPI.board).toHaveBeenCalledWith(7, { per_stage: 60 });
+    });
+
+    it('never asks for more than the server allows per stage', async () => {
+      await actions.fetchBoard(
+        { commit, state: boardState([140]) },
+        { pipelineId: 7, keepLoaded: true }
+      );
+
+      expect(PipelinesAPI.board).toHaveBeenCalledWith(7, { per_stage: 100 });
     });
   });
 

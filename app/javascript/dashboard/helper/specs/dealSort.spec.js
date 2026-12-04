@@ -1,4 +1,4 @@
-import { compareDeals } from '../dealSort';
+import { compareDeals, sortFollowsActivity } from '../dealSort';
 
 describe('compareDeals', () => {
   const older = { id: 1, created_at: '2026-09-01T10:00:00.000Z' };
@@ -84,5 +84,24 @@ describe('compareDeals', () => {
     const busy = { id: 2, last_activity_at: '2026-09-10T10:00:00.000Z' };
 
     expect([idle, busy].sort(compareDeals('unknown'))).toEqual([busy, idle]);
+  });
+});
+
+// So as ordens por atividade mudam quando uma mensagem chega; nas outras o
+// Kanban nao precisa recarregar com o aviso deal.activity.
+describe('sortFollowsActivity', () => {
+  it('is true for the activity orders', () => {
+    expect(sortFollowsActivity('last_activity_at_desc')).toBe(true);
+    expect(sortFollowsActivity('last_activity_at_asc')).toBe(true);
+  });
+
+  it('is false for the orders a message does not change', () => {
+    [
+      'created_at_desc',
+      'created_at_asc',
+      'value_desc',
+      'value_asc',
+      'manual',
+    ].forEach(sort => expect(sortFollowsActivity(sort)).toBe(false));
   });
 });
