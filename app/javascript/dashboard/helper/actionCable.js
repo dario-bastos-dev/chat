@@ -77,6 +77,8 @@ class ActionCableConnector extends BaseActionCableConnector {
       'deal.created': this.onDealChanged,
       'deal.updated': this.onDealChanged,
       'deal.deleted': this.onDealChanged,
+      // Mensagens mudaram a atividade de negocios abertos (ordem do Kanban).
+      'deal.activity': this.onDealChanged,
       // The store upserts by ID, so an updated approval card replaces the old one.
       'copilot.message.updated': this.onCopilotMessageCreated,
       'captain.playground.response': this.onCaptainPlaygroundResponse,
@@ -551,7 +553,10 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onScheduledMessageDeleted = data => {
-    this.app.$store.commit('scheduledMessages/DELETE_SCHEDULED_MESSAGE', data.id);
+    this.app.$store.commit(
+      'scheduledMessages/DELETE_SCHEDULED_MESSAGE',
+      data.id
+    );
   };
 
   // O Kanban recarrega o board ao receber isto. Nao aplicamos o payload
@@ -574,6 +579,7 @@ class ActionCableConnector extends BaseActionCableConnector {
     this.app.$store.commit('campaigns/DELETE_CAMPAIGN', data.id);
   };
 
+  // eslint-disable-next-line class-methods-use-this
   onVoiceCallEnded = async data => {
     if (!Object.values(VOICE_CALL_PROVIDERS).includes(data?.provider)) return;
     // A still-queued ringing message.created (see onVoiceCallAccepted) must not

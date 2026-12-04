@@ -225,6 +225,18 @@ describe('ActionCableConnector - Copilot Tests', () => {
     });
   });
 
+  // Mensagens mudam a atividade dos negocios sem gerar deal.updated; o Kanban
+  // ordenado por atividade recarrega o board com este aviso.
+  describe('deal.activity', () => {
+    it('asks the Kanban to reload for the active account', () => {
+      const data = { account_id: 1 };
+
+      actionCable.onReceived({ event: 'deal.activity', data });
+
+      expect(emitter.emit).toHaveBeenCalledWith(BUS_EVENTS.DEAL_CHANGED, data);
+    });
+  });
+
   describe('monitor.updated', () => {
     it('forwards updates for the active account', () => {
       const data = { account_id: 1, monitor_id: 2, data_revision: 3 };

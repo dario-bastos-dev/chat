@@ -5,6 +5,10 @@ module Redis::RedisKeys
   # Track recently deleted IMAP messages to prevent them from being synced again
   IMAP_DELETED_MESSAGE = 'IMAP_DELETED_MESSAGE::%<inbox_id>d::%<message_id_digest>s'.freeze
 
+  ## Deal keys
+  # Window of the Kanban activity notice sent when messages touch open deals
+  DEAL_BOARD_ACTIVITY = 'DEAL_BOARD_ACTIVITY::%<account_id>d'.freeze
+
   ## Conversation keys
   # Detect whether to send an email reply to the conversation
   CONVERSATION_MAILER_KEY = 'CONVERSATION::%<conversation_id>d'.freeze
