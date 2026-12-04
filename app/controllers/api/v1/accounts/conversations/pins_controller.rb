@@ -8,7 +8,8 @@ class Api::V1::Accounts::Conversations::PinsController < Api::V1::Accounts::Conv
   end
 
   def create
-    current_user_pins.find_or_create_by!(conversation: @conversation)
+    # Inserts first, so a concurrent pin of the same conversation finds the row instead of failing.
+    current_user_pins.create_or_find_by!(conversation: @conversation)
     head :ok
   end
 

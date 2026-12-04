@@ -36,6 +36,7 @@ RSpec.describe 'Conversation pins API', type: :request do
       expect(response).to have_http_status(:unauthorized)
     end
 
+    # The second request takes the same path as a concurrent one: the unique index rejects its insert and it finds the pin.
     it 'pins the conversation for the current user only once' do
       2.times do
         post "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/pin",

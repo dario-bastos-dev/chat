@@ -20,8 +20,8 @@ class ConversationPin < ApplicationRecord
   belongs_to :conversation
   belongs_to :user
 
-  validates :user_id, uniqueness: { scope: [:account_id, :conversation_id] }
-
+  # One pin per user and conversation is enforced by the unique index alone: a uniqueness
+  # validation would turn a concurrent pin of the same conversation into an error.
   before_validation :ensure_account_id
 
   private
