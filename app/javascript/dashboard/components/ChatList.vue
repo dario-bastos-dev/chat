@@ -38,7 +38,6 @@ import { useConversationRequiredAttributes } from 'dashboard/composables/useConv
 import { emitter } from 'shared/helpers/mitt';
 import conversationApi from 'dashboard/api/conversations';
 
-
 import wootConstants from 'dashboard/constants/globals';
 import advancedFilterOptions from './widgets/conversation/advancedFilterItems';
 import filterQueryGenerator from '../helper/filterQueryGenerator.js';
@@ -872,6 +871,39 @@ onMounted(() => {
   }
 });
 
+async function exportConversations() {
+  let query = { payload: [] };
+  if (hasActiveFolders.value) {
+    query = activeFolder.value.query;
+  } else if (hasAppliedFilters.value) {
+    query = filterQueryGenerator(appliedFilters.value);
+  } else {
+    query = {
+      assignee_type: conversationFilters.value.assigneeType,
+      status: Object.values(wootConstants.STATUS_TYPE).includes(
+        conversationFilters.value.status
+      )
+        ? conversationFilters.value.status
+        : undefined,
+      sort_by: conversationFilters.value.sortBy,
+      inbox_id: conversationFilters.value.inboxId,
+      team_id: conversationFilters.value.teamId,
+      labels: conversationFilters.value.labels,
+      conversation_type: conversationFilters.value.conversationType,
+    };
+  }
+
+  try {
+    await conversationApi.exportConversations({
+      ...query,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    useAlert(t('conversations.export.success'));
+  } catch (error) {
+    // Ignore error
+  }
+}
+
 const deleteConversationDialogRef = ref(null);
 const selectedConversationId = ref(null);
 const exportConversationDialogRef = ref(null);
@@ -904,35 +936,6 @@ const handleDelete = conversationId => {
   selectedConversationId.value = conversationId;
   deleteConversationDialogRef.value.open();
 };
-
-async function exportConversations() {
-  let query = { payload: [] };
-  if (hasActiveFolders.value) {
-    query = activeFolder.value.query;
-  } else if (hasAppliedFilters.value) {
-    query = filterQueryGenerator(appliedFilters.value);
-  } else {
-    query = {
-       assignee_type: conversationFilters.value.assigneeType,
-       status: Object.values(wootConstants.STATUS_TYPE).includes(conversationFilters.value.status) ? conversationFilters.value.status : undefined,
-       sort_by: conversationFilters.value.sortBy,
-       inbox_id: conversationFilters.value.inboxId,
-       team_id: conversationFilters.value.teamId,
-       labels: conversationFilters.value.labels,
-       conversation_type: conversationFilters.value.conversationType 
-    };
-  }
-  
-  try {
-    await conversationApi.exportConversations({
-      ...query,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
-    useAlert(t('conversations.export.success'));
-  } catch (error) {
-    // Ignore error
-  }
-}
 
 provide('selectConversation', selectConversation);
 provide('deSelectConversation', deSelectConversation);
@@ -1052,14 +1055,14 @@ watch(appliedFilters, () => resetBulkActions());
       :conversation-list="conversationList"
       :is-loading="chatListLoading"
       :show-end-of-list-message="showEndOfListMessage"
-          :label="label"
-          :team-id="teamId"
-          :folders-id="foldersId"
-          :conversation-type="conversationType"
-          :show-assignee="showAssigneeInConversationCard"
+      :label="label"
+      :team-id="teamId"
+      :folders-id="foldersId"
+      :conversation-type="conversationType"
+      :show-assignee="showAssigneeInConversationCard"
       :is-on-expanded-layout="isOnExpandedLayout"
       @load-more="loadMoreConversations"
-        />
+    />
     <Dialog
       ref="deleteConversationDialogRef"
       type="alert"

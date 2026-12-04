@@ -354,7 +354,8 @@ const defaultChildName = computed(() => {
   if (!Array.isArray(pipelines.value) || pipelines.value.length === 0) {
     return null;
   }
-  const defaultPipeline = pipelines.value.find(p => p.is_default) || pipelines.value[0];
+  const defaultPipeline =
+    pipelines.value.find(p => p.is_default) || pipelines.value[0];
   return defaultPipeline ? `Pipeline-${defaultPipeline.id}` : null;
 });
 
@@ -420,7 +421,9 @@ const menuItems = computed(() => {
               ...pipelines.value.map(pipeline => ({
                 name: `Pipeline-${pipeline.id}`,
                 label: pipeline.name,
-                to: accountScopedRoute('deals_kanban', { pipelineId: pipeline.id }),
+                to: accountScopedRoute('deals_kanban', {
+                  pipelineId: pipeline.id,
+                }),
                 activeOn: ['deals_kanban'],
               })),
             ],
