@@ -298,7 +298,12 @@ const gridClass = computed(() => {
   return map[orientation.value];
 });
 
-const reactions = computed(() => props.contentAttributes?.reactions || []);
+// A reaction can still arrive after the message was deleted; a deleted bubble shows none.
+const reactions = computed(() => {
+  if (props.contentAttributes?.deleted) return [];
+
+  return props.contentAttributes?.reactions || [];
+});
 
 // The reactions row only exists when there is something to show, so other messages keep their layout.
 const gridTemplate = computed(() => {

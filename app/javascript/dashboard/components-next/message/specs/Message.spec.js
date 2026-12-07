@@ -1,6 +1,7 @@
 import { shallowMount } from '@vue/test-utils';
 import Message from '../Message.vue';
 import ContextMenu from 'dashboard/modules/conversations/components/MessageContextMenu.vue';
+import MessageReactions from '../MessageReactions.vue';
 import { MESSAGE_STATUS, MESSAGE_TYPES } from '../constants';
 
 const inboxes = vi.hoisted(() => ({ current: {} }));
@@ -30,9 +31,9 @@ const EVOLUTION_GO_INBOX = {
   provider: 'evolution_go',
 };
 
-const enabledOptions = ({ inbox = EVOLUTION_GO_INBOX, ...props } = {}) => {
+const mountMessage = ({ inbox = EVOLUTION_GO_INBOX, ...props } = {}) => {
   inboxes.current = inbox;
-  const wrapper = shallowMount(Message, {
+  return shallowMount(Message, {
     props: {
       id: 1,
       messageType: MESSAGE_TYPES.INCOMING,
@@ -46,9 +47,10 @@ const enabledOptions = ({ inbox = EVOLUTION_GO_INBOX, ...props } = {}) => {
       ...props,
     },
   });
-
-  return wrapper.findComponent(ContextMenu).props('enabledOptions');
 };
+
+const enabledOptions = options =>
+  mountMessage(options).findComponent(ContextMenu).props('enabledOptions');
 
 describe('Message', () => {
   describe('reacting', () => {
@@ -91,6 +93,26 @@ describe('Message', () => {
       };
 
       expect(enabledOptions({ inbox: cloudInbox }).react).toBe(false);
+    });
+  });
+
+  describe('reactions under the bubble', () => {
+    const reactions = [{ emoji: '👍', fromMe: false, name: 'Alex' }];
+
+    it('shows the reactions of the message', () => {
+      const wrapper = mountMessage({ contentAttributes: { reactions } });
+
+      expect(
+        wrapper.findComponent(MessageReactions).props('reactions')
+      ).toEqual(reactions);
+    });
+
+    it('hides them once the message is deleted', () => {
+      const wrapper = mountMessage({
+        contentAttributes: { reactions, deleted: true },
+      });
+
+      expect(wrapper.findComponent(MessageReactions).exists()).toBe(false);
     });
   });
 });
