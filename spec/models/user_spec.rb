@@ -22,6 +22,28 @@ RSpec.describe User do
     it { is_expected.to have_many(:teams) }
   end
 
+  describe '#destroy' do
+    let(:account) { create(:account) }
+
+    it 'keeps the message sequences the user created or edited' do
+      sequence = create(:message_sequence, account: account, created_by: user, updated_by: user)
+
+      user.destroy!
+
+      expect(sequence.reload).to have_attributes(created_by_id: nil, updated_by_id: nil)
+    end
+
+    it 'keeps the scheduled messages the user created' do
+      conversation = create(:conversation, account: account)
+      scheduled_message = ScheduledMessage.create!(account: account, conversation: conversation, created_by: user,
+                                                   title: 'Retorno', content: 'Olá!', scheduled_at: 1.day.from_now)
+
+      user.destroy!
+
+      expect(scheduled_message.reload).to have_attributes(created_by_id: nil, status: 'pending')
+    end
+  end
+
   describe 'concerns' do
     it_behaves_like 'access_tokenable'
     it_behaves_like 'avatarable'
