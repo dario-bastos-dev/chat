@@ -29,13 +29,16 @@
 #  idx_deals_custom_attrs_gin  (custom_attributes) USING gin
 #  idx_deals_kanban_listing    (account_id,pipeline_id,stage_id,status)
 #  idx_deals_open_only         (account_id,pipeline_id,stage_id) WHERE status = 'open'
+#  idx_deals_stage_position    (stage_id,position)
 #  index_deals_on_last_activity_at  (last_activity_at)
 #  index_deals_on_status       (status)
 #
 
 class Deal < ApplicationRecord
-  include Events::Types
   include Labelable
+  include DealEvents
+  include CustomAttributeFiles
+  include DealPositioning
 
   STATUSES = %w[open won lost].freeze
 
@@ -67,10 +70,6 @@ class Deal < ApplicationRecord
   before_save :set_won_or_lost_timestamp
   before_save :update_last_activity_at, if: :will_save_change_to_stage_id?
 
-  after_create_commit :dispatch_create_event
-  after_update_commit :dispatch_update_event
-  after_destroy_commit :dispatch_destroy_event
-
   scope :open_deals, -> { where(status: 'open') }
   scope :won_deals, -> { where(status: 'won') }
   scope :lost_deals, -> { where(status: 'lost') }
@@ -78,15 +77,22 @@ class Deal < ApplicationRecord
   scope :by_stage, ->(stage_id) { where(stage_id: stage_id) }
   scope :by_assignee, ->(assignee_id) { where(assignee_id: assignee_id) }
   # Ordem dos cards dentro de cada etapa do Kanban. O `id` desempata: sem ele,
-  # negocios criados no mesmo instante (import, automacao) podiam trocar de lugar
-  # entre as paginas do "carregar mais" e aparecer duplicados ou sumir.
+  # negocios com o mesmo valor (import, automacao) podiam trocar de lugar entre
+  # as paginas do "carregar mais" e aparecer duplicados ou sumir.
+  # Negocio sem ultima atividade conta como o mais antigo: e o mais parado.
   SORT_ORDERS = {
-    'created_at_desc' => { created_at: :desc, id: :desc },
-    'created_at_asc' => { created_at: :asc, id: :asc }
+    'last_activity_at_desc' => [arel_table[:last_activity_at].desc.nulls_last, { id: :desc }],
+    'last_activity_at_asc' => [arel_table[:last_activity_at].asc.nulls_first, { id: :asc }],
+    'created_at_desc' => [{ created_at: :desc, id: :desc }],
+    'created_at_asc' => [{ created_at: :asc, id: :asc }],
+    'value_desc' => [{ value: :desc, id: :desc }],
+    'value_asc' => [{ value: :asc, id: :asc }],
+    'manual' => [{ position: :asc, id: :asc }]
   }.freeze
-  DEFAULT_SORT = 'created_at_desc'
+  # Quem acabou de ter atividade (mensagem, mudanca de etapa) fica no topo.
+  DEFAULT_SORT = 'last_activity_at_desc'
 
-  scope :sorted_by, ->(key) { order(SORT_ORDERS.fetch(key.to_s) { SORT_ORDERS[DEFAULT_SORT] }) }
+  scope :sorted_by, ->(key) { order(*SORT_ORDERS.fetch(key.to_s) { SORT_ORDERS[DEFAULT_SORT] }) }
 
   # Le a coluna de cache direto, como Conversation#cached_label_list_array.
   # `label_list` do acts_as_taggable_on consulta `taggings` a cada chamada, via
@@ -138,15 +144,17 @@ class Deal < ApplicationRecord
 
   # O evento `deal.stage_changed` sai do after_update_commit, que ja observa a
   # mudanca de stage_id. Despachar aqui tambem duplicava o evento e gerava duas
-  # notas de atividade a cada arrasto no Kanban.
-  def move_to_stage!(new_stage, new_position = nil)
-    self.stage = new_stage
-    self.position = new_position if new_position.present?
-    self.last_activity_at = Time.current
-    save!
+  # notas de atividade a cada arrasto no Kanban. A ultima atividade so muda
+  # quando a etapa muda (update_last_activity_at): reordenar na mesma etapa nao
+  # tira o negocio da estagnacao.
+  # Sem vizinhos, quem muda de etapa vai para o topo dela (DealPositioning).
+  # Na mesma etapa nao ha save: mesmo sem mudancas ele dispararia deal.updated.
+  def move_to_stage!(new_stage, previous_deal: nil, next_deal: nil)
+    transaction do
+      update!(stage: new_stage) if new_stage.id != stage_id
+      reposition_between!(previous_deal, next_deal) if previous_deal || next_deal
+    end
   end
-
-
 
   def webhook_data
     {
@@ -172,6 +180,17 @@ class Deal < ApplicationRecord
       stage_id: stage_id,
       contact_id: contact_id,
       assignee_id: assignee_id
+    }
+  end
+
+  # Dados do negocio dentro de uma notificacao (ver Notification#primary_actor_payload).
+  def notification_push_data
+    {
+      deal_id: id,
+      title: title,
+      pipeline_id: pipeline_id,
+      stage_name: stage.name,
+      contact: { name: contact.name, thumbnail: contact.avatar_url }
     }
   end
 
@@ -232,54 +251,5 @@ class Deal < ApplicationRecord
 
   def update_last_activity_at
     self.last_activity_at = Time.current
-  end
-
-  def dispatch_create_event
-    Rails.configuration.dispatcher.dispatch(DEAL_CREATED, Time.zone.now, deal: self)
-  end
-
-  def dispatch_update_event
-    # `as_json` e obrigatorio aqui: previous_changes carrega o BigDecimal de
-    # `value`, e o Sidekiq recusa argumentos que nao sejam tipos nativos de
-    # JSON, fazendo a atualizacao inteira estourar ao enfileirar o evento.
-    Rails.configuration.dispatcher.dispatch(DEAL_UPDATED, Time.zone.now, deal: self,
-                                                                        changed_attributes: previous_changes.as_json)
-
-    # Dispatch specific events based on what changed
-    dispatch_won_event if previous_changes.key?('status') && status == 'won'
-    dispatch_lost_event if previous_changes.key?('status') && status == 'lost'
-    dispatch_stage_changed_event(previous_changes['stage_id']&.first, stage_id) if previous_changes.key?('stage_id')
-  end
-
-  def dispatch_destroy_event
-    Rails.configuration.dispatcher.dispatch(DEAL_DELETED, Time.zone.now, deal: self)
-  end
-
-  def dispatch_stage_changed_event(from_stage_id, to_stage_id)
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_STAGE_CHANGED, Time.zone.now,
-      deal: self, from_stage_id: from_stage_id, to_stage_id: to_stage_id
-    )
-  end
-
-  def dispatch_won_event
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_WON, Time.zone.now,
-      deal: self, won_at: won_at
-    )
-  end
-
-  def dispatch_lost_event
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_LOST, Time.zone.now,
-      deal: self, lost_reason: lost_reason
-    )
-  end
-
-  def dispatch_rotting_event
-    Rails.configuration.dispatcher.dispatch(
-      DEAL_ROTTING, Time.zone.now,
-      deal: self, days_inactive: last_activity_at.present? ? (Time.current - last_activity_at).to_i / 1.day : 0
-    )
   end
 end

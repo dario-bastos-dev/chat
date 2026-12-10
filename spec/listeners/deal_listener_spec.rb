@@ -61,6 +61,39 @@ RSpec.describe DealListener do
       ActiveSupport::Notifications.unsubscribe(subscription)
       expect(updates).to eq(1)
     end
+
+    # O update_all nao gera deal.updated, entao sem este aviso o Kanban ordenado
+    # por atividade so mudaria depois de alguem recarregar a pagina.
+    describe 'Kanban activity notice' do
+      let(:event) do
+        message = create(:message, account: account, inbox: inbox, conversation: conversation)
+        Events::Base.new('message.created', Time.zone.now, message: message)
+      end
+
+      it 'tells the account boards about the new activity at the end of the window' do
+        freeze_time do
+          expect { listener.message_created(event) }
+            .to have_enqueued_job(ActionCableBroadcastJob)
+            .with(["account_#{account.id}"], 'deal.activity', { account_id: account.id })
+            .at(DealListener::BOARD_ACTIVITY_WINDOW.from_now)
+        end
+      end
+
+      # Uma conversa movimentada nao pode virar um refetch do board por mensagem.
+      it 'sends a single notice for every message within the window' do
+        expect do
+          2.times { listener.message_created(event) }
+        end.to have_enqueued_job(ActionCableBroadcastJob).with(anything, 'deal.activity', anything).once
+      end
+
+      it 'sends nothing when the conversation has no open deal' do
+        other = create(:conversation, account: account, inbox: inbox, contact: contact)
+        message = create(:message, account: account, inbox: inbox, conversation: other)
+
+        expect { listener.message_created(Events::Base.new('message.created', Time.zone.now, message: message)) }
+          .not_to have_enqueued_job(ActionCableBroadcastJob).with(anything, 'deal.activity', anything)
+      end
+    end
   end
 
   describe '#deal_created' do

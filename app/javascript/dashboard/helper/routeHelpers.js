@@ -3,6 +3,7 @@ import {
   getUserPermissions,
   getCurrentAccount,
 } from './permissionsHelper';
+import { requiresShopifyBilling } from 'v3/helpers/AuthHelper';
 
 import {
   ROLES,
@@ -12,6 +13,7 @@ import {
   PORTAL_PERMISSIONS,
   DEAL_PERMISSIONS,
   PIPELINE_PERMISSIONS,
+  CAMPAIGN_PERMISSIONS,
 } from 'dashboard/constants/permissions.js';
 
 export const routeIsAccessibleFor = (route, userPermissions = []) => {
@@ -32,6 +34,7 @@ export const defaultRedirectPage = (to, permissions) => {
     { permissions: [PORTAL_PERMISSIONS], path: 'portals' },
     { permissions: DEAL_PERMISSIONS, path: 'deals' },
     { permissions: [PIPELINE_PERMISSIONS], path: 'settings/pipelines' },
+    { permissions: [CAMPAIGN_PERMISSIONS], path: 'campaigns' },
   ];
 
   const route = permissionRoutes.find(({ permissions: routePermissions }) =>
@@ -65,6 +68,18 @@ export const validateLoggedInRoutes = (to, user) => {
     return `app/login`;
   }
 
+  const userPermissions = getUserPermissions(user, to.params.accountId);
+  if (requiresShopifyBilling(currentAccount)) {
+    if (userPermissions.includes('administrator')) {
+      return to.name === 'billing_settings_index'
+        ? null
+        : `accounts/${to.params.accountId}/settings/billing`;
+    }
+    return to.name === 'account_suspended'
+      ? null
+      : `accounts/${to.params.accountId}/suspended`;
+  }
+
   const isCurrentAccountActive = currentAccount.status === 'active';
 
   if (isCurrentAccountActive) {
@@ -73,7 +88,6 @@ export const validateLoggedInRoutes = (to, user) => {
 
   // If the current account is not active, only the suspended screen is
   // reachable; administrators can also access billing to restore the account
-  const userPermissions = getUserPermissions(user, to.params.accountId);
   const accessibleRoutes = userPermissions.includes('administrator')
     ? ['account_suspended', 'billing_settings_index']
     : ['account_suspended'];
@@ -100,6 +114,7 @@ export const isAConversationRoute = (
     'team_conversations',
     'folder_conversations',
     'conversation_participating',
+    'conversation_pinned',
   ];
   const extendedRoutes = [
     'inbox_conversation',
@@ -110,6 +125,7 @@ export const isAConversationRoute = (
     'conversations_through_team',
     'conversations_through_folders',
     'conversation_through_participating',
+    'conversation_through_pinned',
   ];
 
   const routes = [
@@ -136,6 +152,8 @@ export const getConversationDashboardRoute = routeName => {
       return 'folder_conversations';
     case 'conversation_through_participating':
       return 'conversation_participating';
+    case 'conversation_through_pinned':
+      return 'conversation_pinned';
     case 'conversation_through_inbox':
       return 'inbox_dashboard';
     default:
@@ -152,13 +170,11 @@ export const isAInboxViewRoute = (routeName, includeBase = false) => {
   return routeNames.includes(routeName);
 };
 
-export const isNotificationRoute = routeName =>
-  routeName === 'notifications_index';
-
 export const isUpgradePageBypassRoute = routeName =>
   [
     'billing_settings_index',
     'settings_inbox_list',
     'general_settings_index',
+    'security_settings_index',
     'agent_list',
   ].includes(routeName);

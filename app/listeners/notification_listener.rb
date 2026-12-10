@@ -47,6 +47,22 @@ class NotificationListener < BaseListener
     ).perform
   end
 
+  def deal_assignee_changed(event)
+    return if event.data[:notifiable_assignee_change].blank?
+
+    deal = event.data[:deal]
+    # The job runs after the request: the deal may have been unassigned in the meantime.
+    return if deal.assignee.blank?
+
+    NotificationBuilder.new(
+      notification_type: 'deal_assignment',
+      user: deal.assignee,
+      account: deal.account,
+      primary_actor: deal,
+      secondary_actor: event.data[:performed_by]
+    ).perform
+  end
+
   def message_created(event)
     message = extract_message_and_account(event)[0]
 

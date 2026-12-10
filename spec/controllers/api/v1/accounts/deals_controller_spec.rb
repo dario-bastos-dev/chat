@@ -151,4 +151,47 @@ RSpec.describe 'Deals API', type: :request do
       expect(conversation.scheduled_messages.count).to eq(1)
     end
   end
+
+  describe 'PATCH /api/v1/accounts/{account.id}/deals/{id}/move' do
+    let(:entry_stage) { pipeline.stages.find_by(stage_type: 'not_started') }
+    let(:deal) { create(:deal, account: account, pipeline: pipeline, stage: entry_stage, contact: contact) }
+    let!(:bottom) { create(:deal, account: account, pipeline: pipeline, stage: stage, contact: contact) }
+    let!(:top) { create(:deal, account: account, pipeline: pipeline, stage: stage, contact: contact) }
+
+    def move(params)
+      patch "/api/v1/accounts/#{account.id}/deals/#{deal.id}/move",
+            params: params,
+            headers: admin.create_new_auth_token,
+            as: :json
+    end
+
+    def stage_order
+      Deal.where(stage_id: stage.id).sorted_by('manual').pluck(:id)
+    end
+
+    it 'puts the deal on top of the new stage when no neighbours are sent' do
+      move(stage_id: stage.id)
+
+      expect(response).to have_http_status(:success)
+      expect(stage_order).to eq([deal.id, top.id, bottom.id])
+    end
+
+    it 'drops the deal between the neighbours sent by the Kanban' do
+      move(stage_id: stage.id, previous_deal_id: top.id, next_deal_id: bottom.id)
+
+      expect(response).to have_http_status(:success)
+      expect(stage_order).to eq([top.id, deal.id, bottom.id])
+      expect(response.parsed_body['position']).to eq(deal.reload.position)
+    end
+
+    # Board desatualizado: o vizinho ja saiu da etapa.
+    it 'rejects a neighbour from another stage without moving the deal' do
+      other = create(:deal, account: account, pipeline: pipeline, stage: entry_stage, contact: contact)
+
+      move(stage_id: stage.id, previous_deal_id: other.id)
+
+      expect(response).to have_http_status(:not_found)
+      expect(deal.reload.stage_id).to eq(entry_stage.id)
+    end
+  end
 end

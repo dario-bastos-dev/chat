@@ -1,4 +1,5 @@
 import i18n from 'widget/i18n/index';
+import { FILE_ATTRIBUTE_TYPE } from 'dashboard/routes/dashboard/settings/attributes/constants';
 const defaultTranslations = Object.fromEntries(
   Object.entries(i18n).filter(([key]) => key.includes('en'))
 ).en;
@@ -39,7 +40,10 @@ export const getCustomFields = ({ standardFields, customAttributes }) => {
     const itemExist = preChatFields.find(
       item => item.name === attribute.attribute_key
     );
-    if (!itemExist) {
+    if (
+      !itemExist &&
+      attribute.attribute_display_type !== FILE_ATTRIBUTE_TYPE
+    ) {
       customFields.push({
         label: attribute.attribute_display_name,
         placeholder: attribute.attribute_display_name,

@@ -184,6 +184,11 @@ has been assigned to you"
                                                                  'id' => notification.primary_actor.display_id
                                                                })
     end
+
+    it 'includes the account id so the mobile app can open the conversation in the right account' do
+      notification = create(:notification, notification_type: 'conversation_creation')
+      expect(notification.fcm_push_data[:account_id]).to eq(notification.account_id)
+    end
   end
 
   context 'when primary actor is deleted' do
@@ -196,6 +201,33 @@ has been assigned to you"
       end
 
       expect { notification.reload }.to raise_error(ActiveRecord::RecordNotFound)
+    end
+  end
+
+  context 'when the primary actor is a deal' do
+    let(:account) { create(:account) }
+    let(:contact) { create(:contact, account: account, name: 'Ana') }
+    let(:deal) { create(:deal, account: account, contact: contact, title: 'Plano anual') }
+    let(:notification) { create(:notification, account: account, notification_type: 'deal_assignment', primary_actor: deal) }
+
+    it 'titles the push with the deal title' do
+      expect(notification.push_message_title).to eq I18n.t('notifications.notification_title.deal_assignment', title: 'Plano anual')
+    end
+
+    it 'shows the contact and the deal title in the body' do
+      expect(notification.push_message_body).to eq 'Ana: Plano anual'
+    end
+
+    it 'tells the mobile app to open the browser' do
+      expect(notification.opens_in_mobile_app?).to be(false)
+      expect(notification.mobile_push_message_body).to eq I18n.t('notifications.open_in_browser')
+    end
+
+    it 'sends the deal without an id the mobile app would read as a conversation' do
+      primary_actor = notification.push_event_data[:primary_actor]
+
+      expect(primary_actor).to include(deal_id: deal.id, pipeline_id: deal.pipeline_id, title: 'Plano anual')
+      expect(primary_actor).not_to have_key(:id)
     end
   end
 end

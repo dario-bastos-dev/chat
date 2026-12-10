@@ -11,6 +11,7 @@
     "ATTRIBUTE_MODELS": {
       "CONVERSATION": "Conversas",
       "CONTACT": "Contato",
+      "COMPANY": "Empresa",
       "DEAL": "Negócios"
     },
     "ATTRIBUTE_TYPES": {
@@ -19,7 +20,8 @@
       "LINK": "Link",
       "DATE": "Data",
       "LIST": "Lista",
-      "CHECKBOX": "Caixa de seleção"
+      "CHECKBOX": "Caixa de seleção",
+      "FILE": "Arquivo"
     },
     "ADD": {
       "TITLE": "Adicionar atributo personalizado",
@@ -110,6 +112,7 @@
       "HEADER": "Atributos Personalizados",
       "CONVERSATION": "Conversas",
       "CONTACT": "Contato",
+      "COMPANY": "Empresa",
       "DEAL": "Negócios"
     },
     "LIST": {

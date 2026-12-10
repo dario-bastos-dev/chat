@@ -6,6 +6,7 @@ class Public::Api::V1::Portals::BaseController < PublicController
   before_action :set_global_config
   around_action :set_locale
   after_action :allow_iframe_requests
+  after_action :disallow_search_indexing
 
   PORTAL_LAYOUTS = %w[classic documentation].freeze
 
@@ -55,16 +56,21 @@ class Public::Api::V1::Portals::BaseController < PublicController
     Rails.logger.info "Article: not found for slug: #{params[:article_slug]}"
     render_404 && return if article.blank?
 
-    @locale = if article.category.present?
-                article.category.locale
-              else
-                article.locale
-              end
-    I18n.with_locale(validate_and_get_locale(@locale), &)
+    article_locale = if article.category.present?
+                       article.category.locale
+                     else
+                       article.locale
+                     end
+    @locale = validate_and_get_locale(article_locale)
+    I18n.with_locale(@locale, &)
   end
 
   def allow_iframe_requests
     response.headers.delete('X-Frame-Options') if @is_plain_layout_enabled
+  end
+
+  def disallow_search_indexing
+    response.headers['X-Robots-Tag'] = 'noindex' if @portal&.search_indexing_disabled? || @article&.noindex? || @is_internal_preview
   end
 
   def render_404

@@ -2,6 +2,7 @@
 import { onMounted, computed, ref, toRefs } from 'vue';
 import { useTimeoutFn } from '@vueuse/core';
 import { provideMessageContext } from './provider.js';
+import { isContactSide } from 'dashboard/store/modules/conversations/helpers';
 import { useTrack } from 'dashboard/composables';
 import { useMapGetter } from 'dashboard/composables/store';
 import { emitter } from 'shared/helpers/mitt';
@@ -10,7 +11,7 @@ import { useRoute } from 'vue-router';
 import { LocalStorage } from 'shared/helpers/localStorage';
 import { ACCOUNT_EVENTS } from 'dashboard/helper/AnalyticsHelper/events';
 import { LOCAL_STORAGE_KEYS } from 'dashboard/constants/localStorage';
-import { getInboxIconByType } from 'dashboard/helper/inbox';
+import { getInboxIconByType, INBOX_TYPES } from 'dashboard/helper/inbox';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
 import {
   MESSAGE_TYPES,
@@ -20,6 +21,7 @@ import {
   ORIENTATION,
   MESSAGE_STATUS,
   CONTENT_TYPES,
+  EDIT_WINDOW_IN_SECONDS,
 } from './constants';
 
 import Avatar from 'next/avatar/Avatar.vue';
@@ -43,10 +45,15 @@ import FormBubble from './bubbles/Form.vue';
 import CardsBubble from './bubbles/Cards.vue';
 import VoiceCallBubble from './bubbles/VoiceCall.vue';
 import WhatsappFlowResponseBubble from './bubbles/WhatsappFlowResponse.vue';
+import WhatsappReferral from './bubbles/Text/WhatsappReferral.vue';
 
 import MessageError from './MessageError.vue';
+import MessageReactions from './MessageReactions.vue';
+import ForwardEmailPanel from './forward/ForwardEmailPanel.vue';
+import ForwardedEmailBanner from './forward/ForwardedEmailBanner.vue';
 import ContextMenu from 'dashboard/modules/conversations/components/MessageContextMenu.vue';
 import { useBranding } from 'shared/composables/useBranding';
+import { useTranslations } from 'dashboard/composables/useTranslations';
 
 /**
  * @typedef {Object} Attachment
@@ -125,7 +132,7 @@ const props = defineProps({
     validator: value => Object.values(CONTENT_TYPES).includes(value),
   },
   conversationId: { type: Number, required: true },
-  createdAt: { type: Number, required: true }, // eslint-disable-line vue/no-unused-properties
+  createdAt: { type: Number, required: true },
   currentUserId: { type: Number, required: true }, // eslint-disable-line vue/no-unused-properties
   groupWithNext: { type: Boolean, default: false },
   inboxId: { type: Number, default: null }, // eslint-disable-line vue/no-unused-properties
@@ -137,7 +144,7 @@ const props = defineProps({
   sender: { type: Object, default: null },
   senderId: { type: Number, default: null },
   senderType: { type: String, default: null },
-  sourceId: { type: String, default: '' }, // eslint-disable-line vue/no-unused-properties
+  sourceId: { type: String, default: '' },
 });
 
 const emit = defineEmits(['retry']);
@@ -145,12 +152,39 @@ const emit = defineEmits(['retry']);
 const contextMenuPosition = ref({});
 const showBackgroundHighlight = ref(false);
 const showContextMenu = ref(false);
+// Read when the menu opens: the edit window closes with time, which a computed alone would not notice.
+const nowInSeconds = () => Math.floor(Date.now() / 1000);
+const contextMenuOpenedAt = ref(nowInSeconds());
+const showForwardEmail = ref(false);
+const forwardEmailPosition = ref({});
 const { t } = useI18n();
 const route = useRoute();
 const inboxGetter = useMapGetter('inboxes/getInbox');
 const inbox = computed(() => inboxGetter.value(props.inboxId) || {});
 const isOnChatwootCloud = useMapGetter('globalConfig/isOnChatwootCloud');
 const { replaceInstallationName } = useBranding();
+const autoTranslate = useMapGetter('getAutoTranslate');
+const translationState = useMapGetter('getMessageTranslationState');
+const showingOriginal = ref(false);
+const contactSide = computed(() =>
+  isContactSide(props.messageType, props.sender?.type ?? props.senderType)
+);
+const { translationContent } = useTranslations(
+  computed(() => props.contentAttributes),
+  contactSide
+);
+const displayedContent = computed(() =>
+  showingOriginal.value || !translationContent.value
+    ? props.content
+    : translationContent.value
+);
+
+const isAutoTranslated = computed(() => {
+  const { pending } = translationState.value(props.id);
+  return (
+    !!autoTranslate.value.language && (!!translationContent.value || pending)
+  );
+});
 
 const isCaptainMessage = computed(() => {
   const senderType = props.sender?.type ?? props.senderType;
@@ -264,14 +298,25 @@ const gridClass = computed(() => {
   return map[orientation.value];
 });
 
+// A reaction can still arrive after the message was deleted; a deleted bubble shows none.
+const reactions = computed(() => {
+  if (props.contentAttributes?.deleted) return [];
+
+  return props.contentAttributes?.reactions || [];
+});
+
+// The reactions row only exists when there is something to show, so other messages keep their layout.
 const gridTemplate = computed(() => {
+  const reactionsRow = reactions.value.length > 0;
   const map = {
     [ORIENTATION.LEFT]: `
       "bubble"
+      ${reactionsRow ? '"reactions"' : ''}
       "meta"
     `,
     [ORIENTATION.RIGHT]: `
       "bubble avatar"
+      ${reactionsRow ? '"reactions spacer"' : ''}
       "meta spacer"
     `,
   };
@@ -375,13 +420,74 @@ const isMessageDeleted = computed(() => {
   return props.contentAttributes?.deleted;
 });
 
+const isForwardedEmail = computed(
+  () => !!props.contentAttributes?.forwardedMessageId && !isMessageDeleted.value
+);
+
+const shouldShowWhatsappReferral = computed(
+  () =>
+    variant.value === MESSAGE_VARIANTS.USER &&
+    !!props.contentAttributes?.referral
+);
+
 const payloadForContextMenu = computed(() => {
   return {
     id: props.id,
     content_attributes: props.contentAttributes,
-    content: props.content,
+    content: displayedContent.value,
+    original_content: props.content,
     conversation_id: props.conversationId,
   };
+});
+
+const isEvolutionGoInbox = computed(
+  () =>
+    inbox.value.channel_type === INBOX_TYPES.WHATSAPP &&
+    inbox.value.provider === 'evolution_go'
+);
+
+const isFailedOrProcessing = computed(
+  () =>
+    props.status === MESSAGE_STATUS.FAILED ||
+    props.status === MESSAGE_STATUS.PROGRESS
+);
+
+// Mirrors Messages::EditService: only a delivered plain text sent through Evolution GO, while
+// WhatsApp still accepts edits.
+const canEditMessage = computed(() => {
+  const hasAttachments = !!(props.attachments && props.attachments.length > 0);
+  const isWithinEditWindow =
+    contextMenuOpenedAt.value - props.createdAt < EDIT_WINDOW_IN_SECONDS;
+
+  return (
+    isEvolutionGoInbox.value &&
+    props.messageType === MESSAGE_TYPES.OUTGOING &&
+    !props.private &&
+    props.contentType === CONTENT_TYPES.TEXT &&
+    !!props.content &&
+    !hasAttachments &&
+    !!props.sourceId &&
+    !isFailedOrProcessing.value &&
+    !isMessageDeleted.value &&
+    isWithinEditWindow
+  );
+});
+
+// Mirrors Messages::ReactService: any message WhatsApp delivered through Evolution GO.
+const canReactToMessage = computed(() => {
+  const isChatMessage = [
+    MESSAGE_TYPES.INCOMING,
+    MESSAGE_TYPES.OUTGOING,
+  ].includes(props.messageType);
+
+  return (
+    isEvolutionGoInbox.value &&
+    isChatMessage &&
+    !props.private &&
+    !!props.sourceId &&
+    !isFailedOrProcessing.value &&
+    !isMessageDeleted.value
+  );
 });
 
 const contextMenuEnabledOptions = computed(() => {
@@ -389,23 +495,31 @@ const contextMenuEnabledOptions = computed(() => {
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
 
   const isOutgoing = props.messageType === MESSAGE_TYPES.OUTGOING;
-  const isFailedOrProcessing =
-    props.status === MESSAGE_STATUS.FAILED ||
-    props.status === MESSAGE_STATUS.PROGRESS;
 
   return {
     copy: hasText,
+    edit: canEditMessage.value,
+    react: canReactToMessage.value,
     delete:
       (hasText || hasAttachments) &&
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value,
     cannedResponse: isOutgoing && hasText && !isMessageDeleted.value,
-    copyLink: !isFailedOrProcessing,
-    translate: !isFailedOrProcessing && !isMessageDeleted.value && hasText,
+    copyLink: !isFailedOrProcessing.value,
+    translate:
+      !isFailedOrProcessing.value &&
+      !isMessageDeleted.value &&
+      hasText &&
+      !isAutoTranslated.value,
     replyTo:
       !props.private &&
       props.inboxSupportsReplyTo.outgoing &&
-      !isFailedOrProcessing,
+      !isFailedOrProcessing.value,
+    forwardEmail:
+      props.isEmailInbox &&
+      !props.private &&
+      !isFailedOrProcessing.value &&
+      !isMessageDeleted.value,
     report:
       isOnChatwootCloud.value &&
       isCaptainMessage.value &&
@@ -431,6 +545,7 @@ const shouldRenderMessage = computed(() => {
     isUnsupported ||
     isAnIntegrationMessage ||
     hasWhatsappFlowResponse ||
+    shouldShowWhatsappReferral.value ||
     isFailedMessage ||
     hasExternalError
   );
@@ -452,12 +567,18 @@ function openContextMenu(e) {
     x: e.pageX || e.clientX,
     y: e.pageY || e.clientY,
   };
+  contextMenuOpenedAt.value = nowInSeconds();
   showContextMenu.value = true;
 }
 
 function closeContextMenu() {
   showContextMenu.value = false;
   contextMenuPosition.value = { x: null, y: null };
+}
+
+function openForwardEmail() {
+  forwardEmailPosition.value = { ...contextMenuPosition.value };
+  showForwardEmail.value = true;
 }
 
 function handleReplyTo() {
@@ -533,6 +654,9 @@ onMounted(setupHighlightTimer);
 
 provideMessageContext({
   ...toRefs(props),
+  showingOriginal,
+  contactSide,
+  isCaptainMessage,
   isPrivate: computed(() => props.private),
   variant,
   orientation,
@@ -585,11 +709,27 @@ provideMessageContext({
         :class="{
           'ltr:ml-8 rtl:mr-8 justify-end': orientation === ORIENTATION.RIGHT,
           'ltr:mr-8 rtl:ml-8': orientation === ORIENTATION.LEFT,
+          'flex-col items-start gap-2':
+            shouldShowWhatsappReferral || isForwardedEmail,
         }"
         @contextmenu="openContextMenu($event)"
       >
+        <WhatsappReferral
+          v-if="shouldShowWhatsappReferral"
+          :referral="contentAttributes.referral"
+        />
+        <ForwardedEmailBanner v-if="isForwardedEmail" />
         <Component :is="componentToRender" />
       </div>
+      <MessageReactions
+        v-if="reactions.length"
+        :reactions="reactions"
+        class="[grid-area:reactions] -mt-1"
+        :class="{
+          'ltr:ml-8 rtl:mr-8 justify-end': orientation === ORIENTATION.RIGHT,
+          'ltr:mr-8 rtl:ml-8': orientation === ORIENTATION.LEFT,
+        }"
+      />
       <MessageError
         v-if="contentAttributes.externalError"
         class="[grid-area:meta]"
@@ -609,6 +749,13 @@ provideMessageContext({
         @open="openContextMenu"
         @close="closeContextMenu"
         @reply-to="handleReplyTo"
+        @forward-email="openForwardEmail"
+      />
+      <ForwardEmailPanel
+        v-if="showForwardEmail"
+        :x="forwardEmailPosition.x"
+        :y="forwardEmailPosition.y"
+        @close="showForwardEmail = false"
       />
     </div>
   </div>

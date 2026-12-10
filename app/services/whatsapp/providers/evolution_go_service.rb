@@ -521,6 +521,31 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     nil
   end
 
+  # The group actions below are asked for by an agent who is waiting on the answer, so a refusal
+  # raises with the reason Evolution GO gave instead of quietly returning nothing.
+
+  # Answers with the new group's jid; participants are bare phone numbers.
+  def create_group(name, participants)
+    response = group_request('group/create', { groupName: name, participants: participants })
+    response.parsed_response.dig('data', 'jid')
+  end
+
+  # Evolution GO answers success even when WhatsApp turned some of the numbers away (someone whose
+  # privacy settings keep them out of groups), so only a fresh /group/info says who actually joined.
+  def add_group_participants(group_jid, participants)
+    group_request('group/participant', { groupJid: group_jid, participants: participants, action: 'add' })
+  end
+
+  def set_group_description(group_jid, description)
+    group_request('group/description', { groupJid: group_jid, description: description })
+  end
+
+  # The full https://chat.whatsapp.com/... link of the group, kept as it is across calls.
+  def group_invite_link(group_jid)
+    response = group_request('group/invitelink', { groupJid: group_jid, reset: false })
+    response.parsed_response['data']
+  end
+
   def get_avatar(phone_number_or_jid)
     return nil unless evolution_go_configured? && instance_token.present?
 
@@ -600,6 +625,52 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     false
   end
 
+  # WhatsApp accepts the edit only within 15 minutes of the original send; Messages::EditService
+  # enforces that window before calling this.
+  def edit_message(phone_number_or_jid, external_id, text)
+    return false unless evolution_go_configured? && instance_token.present?
+
+    formatted_number = extract_phone_number(phone_number_or_jid)
+    return false if formatted_number.blank? || external_id.blank?
+
+    body = { chat: format_recipient_jid(formatted_number), messageId: external_id, message: text }
+    response = evolution_request(:post, "#{api_base_url}/message/edit", headers: instance_headers, body: body.to_json, timeout: 10)
+
+    if response.success?
+      Rails.logger.info "[EVOLUTION_GO] Message edited. ID: #{external_id}"
+      true
+    else
+      Rails.logger.error "[EVOLUTION_GO] Edit message failed: #{response.code} - #{response.body}"
+      false
+    end
+  rescue StandardError => e
+    Rails.logger.error "[EVOLUTION_GO] Edit message error: #{e.message}"
+    false
+  end
+
+  # A blank emoji takes the business's reaction away; EvoGO spells that "remove", because it rejects
+  # an empty reaction. `participant` names the author of a group member's message.
+  def react_to_message(phone_number_or_jid, external_id, emoji, from_me:, participant: nil)
+    return false unless evolution_go_configured? && instance_token.present?
+
+    formatted_number = extract_phone_number(phone_number_or_jid)
+    return false if formatted_number.blank? || external_id.blank?
+
+    body = reaction_body(format_recipient_jid(formatted_number), external_id, emoji, from_me, participant)
+    response = evolution_request(:post, "#{api_base_url}/message/react", headers: instance_headers, body: body.to_json, timeout: 10)
+
+    if response.success?
+      Rails.logger.info "[EVOLUTION_GO] Reaction sent. ID: #{external_id}"
+      true
+    else
+      Rails.logger.error "[EVOLUTION_GO] React to message failed: #{response.code} - #{response.body}"
+      false
+    end
+  rescue StandardError => e
+    Rails.logger.error "[EVOLUTION_GO] React to message error: #{e.message}"
+    false
+  end
+
   def send_template(phone_number, _template_info, message)
     # Evolution GO doesn't use WhatsApp Business templates
     send_message(phone_number, message)
@@ -635,6 +706,16 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
       'Content-Type' => 'application/json',
       'apikey' => instance_token
     }
+  end
+
+  def group_request(endpoint, body)
+    raise CustomExceptions::EvolutionGoGroupError.new(reason: :instance_not_configured) unless evolution_go_configured? && instance_token.present?
+
+    response = evolution_request(:post, "#{api_base_url}/#{endpoint}", headers: instance_headers, body: body.to_json, timeout: 30)
+    return response if response.success?
+
+    Rails.logger.error "[EVOLUTION_GO] #{endpoint} failed: #{response.code} - #{response.body}"
+    raise CustomExceptions::EvolutionGoGroupError.new(reason: :api_error, error: response.message)
   end
 
   # Only alwaysOnline, readMessages and ignoreGroups are user facing; the rest is fixed for this
@@ -678,6 +759,10 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   # means the webhook finds the message already stored and skips it instead of duplicating it.
   # A fresh id is always generated: campaigns pre-fill source_id with a placeholder that must
   # not reach WhatsApp.
+  def reaction_body(chat_jid, external_id, emoji, from_me, participant)
+    { number: chat_jid, id: external_id, reaction: emoji.presence || 'remove', fromMe: from_me, participant: participant }.compact
+  end
+
   def reserve_source_id(message)
     id = SecureRandom.hex(16).upcase
     message.update_column(:source_id, id)
@@ -1198,6 +1283,9 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     known = known_jid(source_id)
     return known if known.present?
 
+    stored = stored_contact_jid(source_id)
+    return stored if stored.present?
+
     # If it's a LID (starts with 1 or 2 and is long, or we detected it before)
     # Standard phone numbers are usually shorter than LIDs
     if source_id.length > 15 || source_id.start_with?('1', '2')
@@ -1209,6 +1297,22 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     end
 
     "#{source_id}@s.whatsapp.net"
+  end
+
+  # A contact first seen by LID keeps only the LID digits as its source_id, and those digits can
+  # look like any phone number: an LID starting with 8 was being sent to <lid>@s.whatsapp.net and
+  # WhatsApp refused it. The contact identifier keeps the full JID, so it settles which one it is.
+  def stored_contact_jid(source_id)
+    @stored_contact_jids ||= {}
+    return @stored_contact_jids[source_id] if @stored_contact_jids.key?(source_id)
+
+    @stored_contact_jids[source_id] = identifier_jid(source_id)
+  end
+
+  def identifier_jid(source_id)
+    contact_inbox = whatsapp_channel.inbox.contact_inboxes.find_by(source_id: source_id)
+    jid = known_jid(contact_inbox&.contact&.identifier)
+    jid if jid.to_s.start_with?("#{source_id}@")
   end
 
   # delay_time is stored in seconds. Older builds stored milliseconds and told the two apart by

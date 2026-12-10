@@ -56,6 +56,11 @@ describe('#defaultRedirectPage', () => {
     );
   });
 
+  it('should return campaigns for users with only the campaign permission', () => {
+    const permissions = ['campaign_manage', 'custom_role'];
+    expect(defaultRedirectPage(to, permissions)).toBe('accounts/2/campaigns');
+  });
+
   it('should keep contacts ahead of deals for users with both permissions', () => {
     const permissions = ['contact_manage', 'deal_manage', 'custom_role'];
     expect(defaultRedirectPage(to, permissions)).toBe('accounts/2/contacts');
@@ -107,6 +112,44 @@ describe('#validateLoggedInRoutes', () => {
       });
     });
     describe('when account is active', () => {
+      describe('when Shopify billing is required', () => {
+        const shopifyAccount = {
+          id: 1,
+          role: 'administrator',
+          permissions: ['administrator'],
+          status: 'active',
+          billing_provider: 'shopify',
+          shopify_integration: true,
+          subscription_status: 'pending',
+        };
+
+        it('redirects an administrator to billing', () => {
+          expect(
+            validateLoggedInRoutes(
+              {
+                name: 'conversations',
+                params: { accountId: 1 },
+                meta: { permissions: ['administrator'] },
+              },
+              { accounts: [shopifyAccount] }
+            )
+          ).toEqual('accounts/1/settings/billing');
+        });
+
+        it('allows the billing page', () => {
+          expect(
+            validateLoggedInRoutes(
+              {
+                name: 'billing_settings_index',
+                params: { accountId: 1 },
+                meta: { permissions: ['administrator'] },
+              },
+              { accounts: [shopifyAccount] }
+            )
+          ).toBeNull();
+        });
+      });
+
       describe('when route is accessible', () => {
         it('returns null (no action required)', () => {
           expect(
@@ -235,6 +278,9 @@ describe('getConversationDashboardRoute', () => {
     expect(
       getConversationDashboardRoute('conversation_through_participating')
     ).toEqual('conversation_participating');
+    expect(
+      getConversationDashboardRoute('conversation_through_pinned')
+    ).toEqual('conversation_pinned');
     expect(getConversationDashboardRoute('conversation_through_inbox')).toEqual(
       'inbox_dashboard'
     );

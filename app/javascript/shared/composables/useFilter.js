@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { filterAttributeGroups as conversationFilterAttributeGroups } from 'dashboard/components/widgets/conversation/advancedFilterItems';
 import { filterAttributeGroups as contactFilterAttributeGroups } from 'dashboard/routes/dashboard/contacts/contactFilterItems';
 import * as OPERATORS from 'dashboard/components/widgets/FilterInput/FilterOperatorTypes.js';
+import { FILE_ATTRIBUTE_TYPE } from 'dashboard/routes/dashboard/settings/attributes/constants';
 
 const customAttributeInputType = key => {
   switch (key) {
@@ -49,8 +50,9 @@ export const useFilter = ({ filteri18nKey, attributeModel }) => {
       : conversationFilterAttributeGroups;
 
   const setFilterAttributes = () => {
-    const allCustomAttributes =
-      getters['attributes/getAttributesByModel'](attributeModel);
+    const allCustomAttributes = getters['attributes/getAttributesByModel'](
+      attributeModel
+    ).filter(attr => attr.attribute_display_type !== FILE_ATTRIBUTE_TYPE);
 
     const customAttributesFormatted = {
       name: $t(`${filteri18nKey}.GROUPS.CUSTOM_ATTRIBUTES`),
@@ -137,7 +139,7 @@ export const useFilter = ({ filteri18nKey, attributeModel }) => {
         filter_operator: 'equal_to',
         values: [
           {
-            id: conversationInbox,
+            id: Number(conversationInbox),
             name: inbox.name,
           },
         ],

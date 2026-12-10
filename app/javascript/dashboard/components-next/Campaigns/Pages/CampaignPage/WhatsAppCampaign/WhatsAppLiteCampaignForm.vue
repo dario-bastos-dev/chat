@@ -3,20 +3,25 @@ import { reactive, computed, watch, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useVuelidate } from '@vuelidate/core';
 import { required, minLength, requiredIf } from '@vuelidate/validators';
+import { CAMPAIGN_LEAD_SCOPES } from 'shared/constants/campaign';
 import { useMapGetter } from 'dashboard/composables/store';
+import { useAdmin } from 'dashboard/composables/useAdmin';
 import CampaignsAPI from 'dashboard/api/campaigns';
 
 import Input from 'dashboard/components-next/input/Input.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
+import CampaignLeadScope from 'dashboard/components-next/Campaigns/CampaignLeadScope.vue';
+import CampaignStageSelect from 'dashboard/components-next/Campaigns/CampaignStageSelect.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
-
 
 const emit = defineEmits(['submit', 'cancel']);
 
 const { t } = useI18n();
+const { isAdmin } = useAdmin();
+const currentUserId = useMapGetter('getCurrentUserID');
 
 const formState = {
   uiFlags: useMapGetter('campaigns/getUIFlags'),
@@ -30,7 +35,12 @@ const getInitialState = () => ({
   message: '',
   scheduledAt: null,
   selectedAudience: [],
+  selectedStages: [],
   targetType: 'contacts',
+  // Agents start on their own leads, so a campaign only reaches everyone on purpose.
+  leadScope: isAdmin.value
+    ? CAMPAIGN_LEAD_SCOPES.ALL
+    : CAMPAIGN_LEAD_SCOPES.OWN,
   isScheduled: false,
   file: null,
   attachmentFileType: 'file',
@@ -39,6 +49,10 @@ const getInitialState = () => ({
 });
 
 const state = reactive(getInitialState());
+
+const onlyOwnLeads = computed(
+  () => state.leadScope === CAMPAIGN_LEAD_SCOPES.OWN
+);
 
 const audienceEstimate = ref(0);
 const isLoadingEstimate = ref(false);
@@ -52,7 +66,10 @@ const rules = {
   scheduledAt: {
     required: requiredIf(() => state.isScheduled),
   },
-  selectedAudience: { required },
+  // Labels and CRM stages narrow each other down, and either one alone is a valid audience.
+  selectedAudience: {
+    required: requiredIf(() => !state.selectedStages.length),
+  },
 };
 
 const v$ = useVuelidate(rules, state);
@@ -123,10 +140,19 @@ const handleFileUpload = event => {
 
 let estimateTimeout = null;
 watch(
-  () => [state.selectedAudience, state.inboxId, state.targetType],
+  () => [
+    state.selectedAudience,
+    state.selectedStages,
+    state.inboxId,
+    state.targetType,
+    state.leadScope,
+  ],
   () => {
     if (estimateTimeout) clearTimeout(estimateTimeout);
-    if (!state.inboxId || !state.selectedAudience?.length) {
+    if (
+      !state.inboxId ||
+      (!state.selectedAudience.length && !state.selectedStages.length)
+    ) {
       audienceEstimate.value = 0;
       return;
     }
@@ -137,6 +163,8 @@ watch(
           inboxId: state.inboxId,
           targetType: state.targetType,
           labelIds: state.selectedAudience,
+          stageIds: state.selectedStages,
+          assigneeId: onlyOwnLeads.value ? currentUserId.value : null,
         });
         audienceEstimate.value = response.data.count;
       } catch {
@@ -149,6 +177,14 @@ watch(
   { deep: true }
 );
 
+// The server fills in the agent of the Assignee entry.
+const audienceEntries = () => [
+  { type: 'Target', value: state.targetType },
+  ...state.selectedAudience.map(id => ({ id, type: 'Label' })),
+  ...state.selectedStages.map(id => ({ id, type: 'Stage' })),
+  ...(onlyOwnLeads.value ? [{ type: 'Assignee' }] : []),
+];
+
 const prepareCampaignDetails = () => {
   if (state.file) {
     const formData = new FormData();
@@ -156,22 +192,26 @@ const prepareCampaignDetails = () => {
     formData.append('campaign[message]', state.message);
     formData.append('campaign[inbox_id]', state.inboxId);
     formData.append('campaign[cadence_interval]', state.cadenceInterval);
-    formData.append('campaign[trigger_rules][attachment_file_type]', state.attachmentFileType);
+    formData.append(
+      'campaign[trigger_rules][attachment_file_type]',
+      state.attachmentFileType
+    );
 
     if (state.pauseAfter !== null && state.pauseAfter !== '') {
       formData.append('campaign[pause_after]', state.pauseAfter);
     }
-    
+
     if (state.isScheduled && state.scheduledAt) {
-      formData.append('campaign[scheduled_at]', formatToUTCString(state.scheduledAt));
+      formData.append(
+        'campaign[scheduled_at]',
+        formatToUTCString(state.scheduledAt)
+      );
     }
 
-    formData.append('campaign[audience][0][type]', 'Target');
-    formData.append('campaign[audience][0][value]', state.targetType);
-    
-    state.selectedAudience?.forEach((id, index) => {
-      formData.append(`campaign[audience][${index + 1}][id]`, id);
-      formData.append(`campaign[audience][${index + 1}][type]`, 'Label');
+    audienceEntries().forEach((entry, index) => {
+      Object.entries(entry).forEach(([key, value]) => {
+        formData.append(`campaign[audience][${index}][${key}]`, value);
+      });
     });
 
     formData.append('campaign[attachments][]', state.file);
@@ -183,17 +223,14 @@ const prepareCampaignDetails = () => {
     message: state.message,
     inbox_id: state.inboxId,
     cadence_interval: state.cadenceInterval,
-    pause_after: state.pauseAfter !== null && state.pauseAfter !== '' ? state.pauseAfter : null,
+    pause_after:
+      state.pauseAfter !== null && state.pauseAfter !== ''
+        ? state.pauseAfter
+        : null,
     scheduled_at: state.isScheduled
       ? formatToUTCString(state.scheduledAt)
       : null,
-    audience: [
-      { type: 'Target', value: state.targetType },
-      ...state.selectedAudience?.map(id => ({
-        id,
-        type: 'Label',
-      }))
-    ],
+    audience: audienceEntries(),
   };
 };
 
@@ -249,12 +286,36 @@ const handleSubmit = async () => {
         v-model="state.selectedAudience"
         :options="audienceList"
         :label="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.AUDIENCE.LABEL')"
-        :placeholder="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.AUDIENCE.PLACEHOLDER')"
+        :placeholder="
+          t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.AUDIENCE.PLACEHOLDER')
+        "
         :has-error="!!formErrors.audience"
         :message="formErrors.audience"
         class="[&>div>button]:bg-n-alpha-black2"
       />
     </div>
+
+    <div class="flex flex-col gap-1">
+      <label
+        for="audience-stages"
+        class="mb-0.5 text-sm font-medium text-n-slate-12"
+      >
+        {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.STAGES.LABEL') }}
+      </label>
+      <CampaignStageSelect
+        id="audience-stages"
+        v-model="state.selectedStages"
+        :placeholder="
+          t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.STAGES.PLACEHOLDER')
+        "
+        class="[&>div>button]:bg-n-alpha-black2"
+      />
+      <p class="text-xs text-n-slate-10 mt-1">
+        {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.STAGES.HINT') }}
+      </p>
+    </div>
+
+    <CampaignLeadScope v-model="state.leadScope" />
 
     <div
       v-if="audienceEstimate > 0"
@@ -262,7 +323,11 @@ const handleSubmit = async () => {
     >
       <span class="i-lucide-users text-n-slate-11 size-4" />
       <span class="text-sm text-n-slate-11">
-        {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.AUDIENCE_ESTIMATE', { count: audienceEstimate }) }}
+        {{
+          t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.AUDIENCE_ESTIMATE', {
+            count: audienceEstimate,
+          })
+        }}
       </span>
     </div>
 
@@ -292,7 +357,9 @@ const handleSubmit = async () => {
             class="size-4 accent-n-blue-9"
           />
           <span class="text-sm text-n-slate-12">
-            {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.TARGET_TYPE.CONVERSATIONS') }}
+            {{
+              t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.TARGET_TYPE.CONVERSATIONS')
+            }}
           </span>
         </label>
       </div>
@@ -301,7 +368,9 @@ const handleSubmit = async () => {
     <Input
       v-model.number="state.cadenceInterval"
       :label="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.CADENCE_INTERVAL.LABEL')"
-      :placeholder="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.CADENCE_INTERVAL.PLACEHOLDER')"
+      :placeholder="
+        t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.CADENCE_INTERVAL.PLACEHOLDER')
+      "
       type="number"
       min="1"
     />
@@ -309,7 +378,9 @@ const handleSubmit = async () => {
     <Input
       v-model.number="state.pauseAfter"
       :label="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.PAUSE_AFTER.LABEL')"
-      :placeholder="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.PAUSE_AFTER.PLACEHOLDER')"
+      :placeholder="
+        t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.PAUSE_AFTER.PLACEHOLDER')
+      "
       type="number"
       min="1"
     />
@@ -321,11 +392,11 @@ const handleSubmit = async () => {
       <label class="mb-0.5 text-sm font-medium text-n-slate-12">
         {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.LABEL') }}
       </label>
-      <input 
-        type="file" 
+      <input
+        type="file"
         accept="image/*,audio/*,video/*,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         class="block w-full text-sm text-n-slate-11 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-n-alpha-2 file:text-n-slate-12 hover:file:bg-n-alpha-3"
-        @change="handleFileUpload" 
+        @change="handleFileUpload"
       />
       <p class="text-xs text-n-slate-10 mt-1">
         {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.HINT') }}
@@ -340,10 +411,18 @@ const handleSubmit = async () => {
         v-model="state.attachmentFileType"
         class="block w-full text-sm rounded-md border-n-slate-3 bg-n-alpha-2 text-n-slate-12 p-2.5 focus:border-n-teal-11 focus:ring-n-teal-11 focus:outline-none"
       >
-        <option value="image">{{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.IMAGE') }}</option>
-        <option value="video">{{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.VIDEO') }}</option>
-        <option value="audio">{{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.AUDIO') }}</option>
-        <option value="file">{{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.FILE') }}</option>
+        <option value="image">
+          {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.IMAGE') }}
+        </option>
+        <option value="video">
+          {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.VIDEO') }}
+        </option>
+        <option value="audio">
+          {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.AUDIO') }}
+        </option>
+        <option value="file">
+          {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPES.FILE') }}
+        </option>
       </select>
       <p class="text-xs text-n-slate-10 mt-1">
         {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.ATTACHMENT.TYPE_HINT') }}
@@ -363,7 +442,9 @@ const handleSubmit = async () => {
       :label="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.SCHEDULED_AT.LABEL')"
       type="datetime-local"
       :min="currentDateTime"
-      :placeholder="t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.SCHEDULED_AT.PLACEHOLDER')"
+      :placeholder="
+        t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.SCHEDULED_AT.PLACEHOLDER')
+      "
       :message="formErrors.scheduledAt"
       :message-type="formErrors.scheduledAt ? 'error' : 'info'"
     />

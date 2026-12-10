@@ -192,6 +192,89 @@ RSpec.describe 'Campaigns API', type: :request do
     end
   end
 
+  describe 'updating a one-off campaign' do
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:channel) { create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false) }
+    let(:inbox) { create(:inbox, channel: channel, account: account) }
+    let(:campaign) { create(:campaign, account: account, inbox: inbox, campaign_status: status) }
+
+    %w[processing completed].each do |campaign_status|
+      context "when #{campaign_status}" do
+        let(:status) { campaign_status }
+
+        it 'rejects edits after sending has started' do
+          original_title = campaign.title
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { title: 'Changed after sending' }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(campaign.reload.title).to eq(original_title)
+        end
+      end
+    end
+
+    context 'when active' do
+      let(:status) { 'active' }
+
+      it 'allows editing before sending starts' do
+        patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+              params: { title: 'Updated before sending' }, headers: administrator.create_new_auth_token, as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload.title).to eq('Updated before sending')
+      end
+    end
+
+    context 'when paused' do
+      let(:status) { 'paused' }
+
+      it 'resumes sending' do
+        campaign
+
+        expect do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: 'active' }, headers: administrator.create_new_auth_token, as: :json
+        end.to have_enqueued_job(Campaigns::TriggerOneoffCampaignJob).with(campaign).once
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload).to be_active
+      end
+
+      it 'stops the campaign without sending again' do
+        campaign
+
+        expect do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: 'completed' }, headers: administrator.create_new_auth_token, as: :json
+        end.not_to have_enqueued_job(Campaigns::TriggerOneoffCampaignJob)
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload).to be_completed
+      end
+
+      it 'allows editing and stays paused' do
+        patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+              params: { title: 'Updated while paused' }, headers: administrator.create_new_auth_token, as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(campaign.reload).to have_attributes(title: 'Updated while paused', campaign_status: 'paused')
+      end
+    end
+  end
+
+  describe 'an unavailable campaign' do
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+
+    it 'returns not found for reads and edits instead of a server error' do
+      get "/api/v1/accounts/#{account.id}/campaigns/999999999", headers: administrator.create_new_auth_token
+      expect(response).to have_http_status(:not_found)
+
+      patch "/api/v1/accounts/#{account.id}/campaigns/999999999",
+            params: { title: 'Unauthorized edit' }, headers: administrator.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
   describe 'DELETE /api/v1/accounts/{account.id}/campaigns/:id' do
     let(:inbox) { create(:inbox, account: account) }
     let!(:campaign) { create(:campaign, account: account, trigger_rules: { url: 'https://test.com' }) }
@@ -225,6 +308,83 @@ RSpec.describe 'Campaigns API', type: :request do
         expect(response).to have_http_status(:success)
         expect(Campaign.exists?(campaign.display_id)).to be false
       end
+    end
+  end
+
+  describe 'POST /api/v1/accounts/{account.id}/campaigns/audience_estimate' do
+    let(:agent) { create(:user, account: account, role: :agent) }
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:inbox) { create(:inbox, account: account) }
+    let(:vip) { create(:label, account: account) }
+    let(:pipeline) { create(:pipeline, account: account) }
+    let(:proposal) { create(:stage, pipeline: pipeline, position: 1) }
+    let(:negotiation) { create(:stage, pipeline: pipeline, position: 2) }
+
+    before do
+      vip_in_proposal = create(:contact, account: account)
+      vip_in_proposal.update_labels([vip.title])
+      create(:deal, account: account, contact: vip_in_proposal, pipeline: pipeline, stage: proposal)
+      create(:deal, account: account, pipeline: pipeline, stage: proposal)
+      create(:deal, account: account, pipeline: pipeline, stage: negotiation)
+    end
+
+    def estimate(user, params)
+      post "/api/v1/accounts/#{account.id}/campaigns/audience_estimate",
+           headers: user.create_new_auth_token,
+           params: params,
+           as: :json
+    end
+
+    it 'returns unauthorized for agents' do
+      estimate(agent, stage_ids: [proposal.id])
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'counts the contacts with a deal in the selected stages' do
+      # The campaign forms send the empty label list along with the stages.
+      estimate(administrator, target_type: 'contacts', label_ids: [], stage_ids: [proposal.id])
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['count']).to eq(2)
+    end
+
+    it 'counts only the contacts matching both the labels and the stages' do
+      estimate(administrator, target_type: 'contacts', label_ids: [vip.id], stage_ids: [proposal.id, negotiation.id])
+
+      expect(response.parsed_body['count']).to eq(1)
+    end
+
+    it 'counts nobody when the audience is empty' do
+      estimate(administrator, inbox_id: inbox.id, target_type: 'contacts')
+
+      expect(response.parsed_body['count']).to eq(0)
+    end
+
+    it 'rejects ids that are not sent as a list' do
+      estimate(administrator, target_type: 'contacts', label_ids: vip.id.to_s)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'rejects a list of stages that holds something other than ids' do
+      estimate(administrator, target_type: 'contacts', stage_ids: [{ id: proposal.id }])
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'counts only the leads of the agent when the audience is limited to one' do
+      create(:deal, account: account, pipeline: pipeline, stage: proposal, assignee: agent)
+
+      estimate(administrator, target_type: 'contacts', stage_ids: [proposal.id], assignee_id: agent.id)
+
+      expect(response.parsed_body['count']).to eq(1)
+    end
+
+    it 'rejects a malformed agent instead of counting the leads of everyone' do
+      estimate(administrator, target_type: 'contacts', stage_ids: [proposal.id], assignee_id: [agent.id])
+
+      expect(response).to have_http_status(:unprocessable_entity)
     end
   end
 end

@@ -81,15 +81,119 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
     end
   end
 
-  describe 'messages with no renderable content' do
-    context 'when it is a reaction' do
-      let(:message_body) { { 'reactionMessage' => { 'text' => '👍' } } }
+  describe 'reactions' do
+    let(:conversation) { create(:conversation, inbox: inbox, account: inbox.account) }
+    let!(:target) do
+      create(:message, conversation: conversation, inbox: inbox, account: inbox.account, message_type: :outgoing,
+                       source_id: 'wamid-target', content: 'proposta enviada')
+    end
+    let(:reaction_text) { '👍' }
+    let(:message_body) { { 'reactionMessage' => { 'key' => { 'ID' => 'wamid-target' }, 'text' => reaction_text } } }
 
-      it 'does not create a blank message' do
+    it 'records the contact reaction on the target without creating a message' do
+      freeze_time do
+        expect { service.perform }.not_to change(Message, :count)
+
+        expect(target.reload.content_attributes['reactions']).to eq(
+          [{ 'emoji' => '👍', 'from_me' => false, 'name' => 'Alex', 'reacted_at' => Time.current.iso8601 }]
+        )
+      end
+    end
+
+    it 'leaves the conversation untouched' do
+      conversation.update!(status: :resolved)
+
+      expect { service.perform }.not_to(change { conversation.reload.slice(:status, :last_activity_at) })
+    end
+
+    it 'replaces the contact previous reaction' do
+      service.perform
+      message_body['reactionMessage']['text'] = '❤️'
+      described_class.new(inbox: inbox, params: params).perform
+
+      expect(target.reload.reactions.pluck('emoji')).to eq(['❤️'])
+    end
+
+    it 'never marks a message belonging to another inbox' do
+      other_inbox = create(:inbox, account: create(:account))
+      foreign = create(:message, inbox: other_inbox, account: other_inbox.account, source_id: 'wamid-target')
+
+      service.perform
+
+      expect(foreign.reload.content_attributes['reactions']).to be_nil
+    end
+
+    context 'when the contact takes the reaction back' do
+      let(:reaction_text) { '' }
+
+      it 'removes it' do
+        target.record_reaction!('emoji' => '👍', 'from_me' => false, 'name' => 'Alex')
+
+        service.perform
+
+        expect(target.reload.reactions).to be_empty
+      end
+    end
+
+    context 'when the reaction is not a single emoji' do
+      let(:reaction_text) { 'x' * 500 }
+
+      it 'records nothing' do
+        service.perform
+
+        expect(target.reload.content_attributes['reactions']).to be_nil
+      end
+    end
+
+    context 'when the reaction targets a message that was never stored' do
+      let(:message_body) { { 'reactionMessage' => { 'key' => { 'ID' => 'wamid-unknown' }, 'text' => '👍' } } }
+
+      it 'creates nothing' do
         expect { service.perform }.not_to change(Message, :count)
       end
     end
 
+    context 'when the business reacted from the phone' do
+      let(:info) { super().merge('IsFromMe' => true) }
+
+      it 'records it as the business reaction' do
+        service.perform
+
+        expect(target.reload.business_reaction).to include('emoji' => '👍', 'from_me' => true)
+      end
+
+      it 'keeps the agent of a dashboard reaction when its echo arrives' do
+        target.record_reaction!('emoji' => '👍', 'from_me' => true, 'name' => 'Agente')
+
+        expect { service.perform }.not_to(change { target.reload.updated_at })
+        expect(target.business_reaction['name']).to eq('Agente')
+      end
+    end
+
+    context 'when it comes from a group member' do
+      let(:channel) do
+        create(:channel_whatsapp, provider: 'evolution_go',
+                                  provider_config: { 'instance_token' => 'token', 'instance_id' => 'id', 'groups_enabled' => true },
+                                  sync_templates: false, validate_provider_config: false, provider_instance_callbacks: false)
+      end
+      let(:info) { super().merge('IsGroup' => true, 'Chat' => '120363111122223333@g.us') }
+
+      it 'keeps one reaction per member' do
+        target.record_reaction!('emoji' => '😂', 'from_me' => false, 'author_jid' => '5511900001111@s.whatsapp.net', 'name' => 'Bia')
+
+        service.perform
+
+        expect(target.reload.reactions.map { |entry| entry.slice('emoji', 'author_jid', 'name') }).to eq(
+          [
+            { 'emoji' => '😂', 'author_jid' => '5511900001111@s.whatsapp.net', 'name' => 'Bia' },
+            { 'emoji' => '👍', 'author_jid' => '5511988887777@s.whatsapp.net', 'name' => 'Alex' }
+          ]
+        )
+      end
+    end
+  end
+
+  describe 'messages with no renderable content' do
     context 'when it is a protocol frame' do
       let(:message_body) { { 'protocolMessage' => { 'type' => 5 } } }
 
@@ -137,6 +241,120 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
     end
   end
 
+  describe 'shared contacts' do
+    let(:vcard) do
+      "BEGIN:VCARD\nVERSION:3.0\nN:Bastos;Dário;;;\nFN:Dário Bastos\n" \
+        "item1.TEL;waid=5527998999017:+55 27 99899-9017\nitem1.X-ABLabel:Celular\nEND:VCARD"
+    end
+    let(:message_body) { { 'contactMessage' => { 'displayName' => 'Dário Bastos', 'vcard' => vcard } } }
+
+    it 'stores the card as a contact attachment with the WhatsApp number' do
+      expect { service.perform }.to change(Message, :count).by(1)
+
+      message = inbox.messages.last
+      expect(message.content).to be_blank
+      expect(message.attachments.size).to eq(1)
+
+      attachment = message.attachments.first
+      expect(attachment.file_type).to eq('contact')
+      expect(attachment.fallback_title).to eq('+5527998999017')
+      expect(attachment.meta).to eq('firstName' => 'Dário Bastos')
+    end
+
+    context 'when the vCard name is quoted-printable' do
+      let(:vcard) do
+        "BEGIN:VCARD\nVERSION:2.1\nN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:Bastos;D=C3=A1rio;;;\n" \
+          "TEL;waid=5527998999017:+55 27 99899-9017\nEND:VCARD"
+      end
+
+      it 'takes the name WhatsApp already decoded' do
+        service.perform
+
+        expect(inbox.messages.last.attachments.sole.meta).to eq('firstName' => 'Dário Bastos')
+      end
+    end
+
+    context 'when the payload has no display name' do
+      let(:message_body) { { 'contactMessage' => { 'vcard' => vcard } } }
+
+      it 'uses the formatted name from the vCard' do
+        service.perform
+
+        expect(inbox.messages.last.attachments.sole.meta).to eq('firstName' => 'Dário Bastos')
+      end
+    end
+
+    context 'when the card has no phone' do
+      let(:vcard) { "BEGIN:VCARD\nVERSION:3.0\nFN:Dário Bastos\nEMAIL:dario@example.com\nEND:VCARD" }
+
+      it 'keeps the name and leaves the number empty, so the card offers no action' do
+        service.perform
+
+        attachment = inbox.messages.last.attachments.sole
+        expect(attachment.fallback_title).to eq('')
+        expect(attachment.meta).to eq('firstName' => 'Dário Bastos')
+      end
+    end
+
+    context 'when the number is not on WhatsApp' do
+      let(:message_body) do
+        {
+          'contactMessage' => {
+            'displayName' => 'Loja Centro',
+            'vcard' => "BEGIN:VCARD\nVERSION:3.0\nFN:Loja Centro\nTEL;type=WORK:+55 (27) 3333-4444\nEND:VCARD"
+          }
+        }
+      end
+
+      it 'falls back to the digits of the phone and to the display name' do
+        service.perform
+
+        attachment = inbox.messages.last.attachments.first
+        expect(attachment.fallback_title).to eq('+552733334444')
+        expect(attachment.meta).to eq('firstName' => 'Loja Centro')
+      end
+    end
+
+    context 'when several contacts are shared at once' do
+      let(:message_body) do
+        {
+          'contactsArrayMessage' => {
+            'displayName' => '2 contatos',
+            'contacts' => [
+              { 'displayName' => 'Dário Bastos', 'vcard' => vcard },
+              { 'displayName' => 'Ana', 'vcard' => "BEGIN:VCARD\nVERSION:3.0\nN:;Ana;;;\nTEL;waid=5511912345678:+55 11 91234-5678\nEND:VCARD" }
+            ]
+          }
+        }
+      end
+
+      it 'creates one message per contact so each renders as a card' do
+        expect { service.perform }.to change(Message, :count).by(2)
+
+        titles = inbox.messages.order(:id).last(2).map { |message| message.attachments.sole.fallback_title }
+        expect(titles).to eq(%w[+5527998999017 +5511912345678])
+      end
+
+      it 'does not create them again when the webhook is redelivered' do
+        service.perform
+
+        expect { described_class.new(inbox: inbox, params: params).perform }.not_to change(Message, :count)
+      end
+    end
+
+    context 'when the contact is shared from the phone' do
+      let(:info) { super().merge('IsFromMe' => true, 'Sender' => '5511999990000@s.whatsapp.net', 'RecipientAlt' => '5511988887777@s.whatsapp.net') }
+
+      it 'stores it as an outgoing contact card' do
+        service.perform
+
+        message = inbox.messages.last
+        expect(message.message_type).to eq('outgoing')
+        expect(message.attachments.sole.file_type).to eq('contact')
+      end
+    end
+  end
+
   describe 'quoted messages' do
     context 'when the id only appears in contextInfo' do
       let(:message_body) do
@@ -181,6 +399,26 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
 
     it 'never rewrites a message belonging to another inbox' do
       expect { service.perform }.not_to(change { foreign_message.reload.content })
+    end
+
+    context 'when the edited message is in this inbox' do
+      let!(:original) { create(:message, inbox: inbox, account: inbox.account, source_id: 'wamid-original', content: 'original text') }
+
+      it 'replaces the text and keeps the previous one, without a suffix' do
+        service.perform
+
+        original.reload
+        expect(original.content).to eq('edited text')
+        expect(original.content_attributes['edit_history'].pluck('content')).to eq(['original text'])
+      end
+
+      it 'ignores the echo of an edit already applied from the dashboard' do
+        original.update!(content: 'edited text')
+
+        service.perform
+
+        expect(original.reload.content_attributes['edit_history']).to be_nil
+      end
     end
   end
 

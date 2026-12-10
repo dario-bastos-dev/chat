@@ -196,6 +196,7 @@ describe('#ConversationAPI', () => {
     it('#filter', () => {
       const payload = {
         page: 1,
+        sortBy: 'last_activity_at_asc',
         queryData: {
           payload: [
             {
@@ -223,7 +224,12 @@ describe('#ConversationAPI', () => {
       expect(axiosMock.post).toHaveBeenCalledWith(
         '/api/v1/conversations/filter',
         payload.queryData,
-        { params: { page: payload.page } }
+        {
+          params: {
+            page: payload.page,
+            sort_by: payload.sortBy,
+          },
+        }
       );
     });
 
@@ -231,6 +237,28 @@ describe('#ConversationAPI', () => {
       conversationAPI.getAllAttachments(1);
       expect(axiosMock.get).toHaveBeenCalledWith(
         '/api/v1/conversations/1/attachments'
+      );
+    });
+
+    it('#addGroupParticipants', () => {
+      conversationAPI.addGroupParticipants({
+        conversationId: 1,
+        participants: ['+5527998999017'],
+      });
+      expect(axiosMock.post).toHaveBeenCalledWith(
+        '/api/v1/conversations/1/group_participants',
+        { participants: ['+5527998999017'] }
+      );
+    });
+
+    it('#sendGroupInvite', () => {
+      conversationAPI.sendGroupInvite({
+        conversationId: 1,
+        phoneNumber: '+5527998999017',
+      });
+      expect(axiosMock.post).toHaveBeenCalledWith(
+        '/api/v1/conversations/1/group_invite',
+        { phone_number: '+5527998999017' }
       );
     });
   });

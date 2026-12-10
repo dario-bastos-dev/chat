@@ -24,6 +24,10 @@ const [showEmailActionsModal, toggleEmailModal] = useToggle(false);
 const [showActionsDropdown, toggleDropdown] = useToggle(false);
 
 const currentChat = computed(() => store.getters.getSelectedChat);
+const autoTranslate = computed(() => store.getters.getAutoTranslate);
+const isPinned = computed(() =>
+  store.getters['conversationPins/isPinned'](currentChat.value.id)
+);
 
 const actionMenuItems = computed(() => {
   const items = [];
@@ -45,14 +49,62 @@ const actionMenuItems = computed(() => {
   }
 
   items.push({
+    icon: isPinned.value ? 'i-lucide-pin-off' : 'i-lucide-pin',
+    label: isPinned.value
+      ? t('CONVERSATION.CARD_CONTEXT_MENU.UNPIN')
+      : t('CONVERSATION.CARD_CONTEXT_MENU.PIN'),
+    action: 'toggle_pin',
+    value: 'toggle_pin',
+  });
+
+  items.push({
     icon: 'i-lucide-share',
     label: t('CONTACT_PANEL.SEND_TRANSCRIPT'),
     action: 'send_transcript',
     value: 'send_transcript',
   });
 
+  const { enabled, disabledInConversation, language } = autoTranslate.value;
+  if (enabled) {
+    items.push({
+      icon: 'i-lucide-languages',
+      label: disabledInConversation
+        ? t('CONVERSATION.HEADER.AUTO_TRANSLATE.TURN_ON')
+        : t('CONVERSATION.HEADER.AUTO_TRANSLATE.TURN_OFF'),
+      hint: disabledInConversation ? '' : language,
+      action: 'auto_translate',
+      value: 'auto_translate',
+    });
+  }
+
   return items;
 });
+
+const toggleAutoTranslate = async () => {
+  const disabled = !autoTranslate.value.disabledInConversation;
+  try {
+    await store.dispatch('setConversationAutoTranslate', {
+      conversationId: currentChat.value.id,
+      disabled,
+    });
+    useAlert(
+      disabled
+        ? t('CONVERSATION.HEADER.AUTO_TRANSLATE.TURNED_OFF')
+        : t('CONVERSATION.HEADER.AUTO_TRANSLATE.TURNED_ON')
+    );
+  } catch {
+    useAlert(t('CONVERSATION.HEADER.AUTO_TRANSLATE.UPDATE_FAILED'));
+  }
+};
+
+const togglePin = async () => {
+  const action = isPinned.value ? 'unpin' : 'pin';
+  try {
+    await store.dispatch(`conversationPins/${action}`, currentChat.value.id);
+  } catch {
+    useAlert(t('CONVERSATION.CARD_CONTEXT_MENU.PIN_ERROR'));
+  }
+};
 
 const handleActionClick = ({ action }) => {
   toggleDropdown(false);
@@ -63,8 +115,12 @@ const handleActionClick = ({ action }) => {
   } else if (action === 'unmute') {
     store.dispatch('unmuteConversation', currentChat.value.id);
     useAlert(t('CONTACT_PANEL.UNMUTED_SUCCESS'));
+  } else if (action === 'toggle_pin') {
+    togglePin();
   } else if (action === 'send_transcript') {
     toggleEmailModal();
+  } else if (action === 'auto_translate') {
+    toggleAutoTranslate();
   }
 };
 
@@ -81,12 +137,14 @@ const unmute = () => {
 
 emitter.on(CMD_MUTE_CONVERSATION, mute);
 emitter.on(CMD_UNMUTE_CONVERSATION, unmute);
-emitter.on(CMD_SEND_TRANSCRIPT, toggleEmailModal);
+
+const openEmailModal = () => toggleEmailModal(true);
+emitter.on(CMD_SEND_TRANSCRIPT, openEmailModal);
 
 onUnmounted(() => {
   emitter.off(CMD_MUTE_CONVERSATION, mute);
   emitter.off(CMD_UNMUTE_CONVERSATION, unmute);
-  emitter.off(CMD_SEND_TRANSCRIPT, toggleEmailModal);
+  emitter.off(CMD_SEND_TRANSCRIPT, openEmailModal);
 });
 </script>
 
@@ -114,7 +172,16 @@ onUnmounted(() => {
         :menu-items="actionMenuItems"
         class="mt-1 ltr:right-0 rtl:left-0 top-full"
         @action="handleActionClick"
-      />
+      >
+        <template #trailing-icon="{ item }">
+          <span
+            v-if="item.hint"
+            class="flex-shrink-0 ms-auto ps-4 text-sm text-n-slate-11"
+          >
+            {{ item.hint }}
+          </span>
+        </template>
+      </DropdownMenu>
     </div>
     <EmailTranscriptModal
       v-if="showEmailActionsModal"

@@ -10,6 +10,7 @@ import { useVuelidate } from '@vuelidate/core';
 import { emitter } from 'shared/helpers/mitt';
 
 import NextButton from 'dashboard/components-next/button/Button.vue';
+import FileAttribute from 'dashboard/components-next/CustomAttributes/FileAttribute.vue';
 
 const DATE_FORMAT = 'yyyy-MM-dd';
 
@@ -18,12 +19,13 @@ export default {
     MultiselectDropdown,
     HelperTextPopup,
     NextButton,
+    FileAttribute,
   },
   props: {
     label: { type: String, required: true },
     description: { type: String, default: '' },
     values: { type: Array, default: () => [] },
-    value: { type: [String, Number, Boolean], default: '' },
+    value: { type: [String, Number, Boolean, Object], default: '' },
     showActions: { type: Boolean, default: false },
     attributeType: { type: String, default: 'text' },
     attributeRegex: {
@@ -83,6 +85,9 @@ export default {
     isAttributeTypeDate() {
       return this.attributeType === 'date';
     },
+    isAttributeTypeFile() {
+      return this.attributeType === 'file';
+    },
     hasValue() {
       return this.value !== null && this.value !== '';
     },
@@ -92,8 +97,12 @@ export default {
     hrefURL() {
       return isValidURL(this.value) ? this.value : '';
     },
-    notAttributeTypeCheckboxAndList() {
-      return !this.isAttributeTypeCheckbox && !this.isAttributeTypeList;
+    isEditableAsInput() {
+      return (
+        !this.isAttributeTypeCheckbox &&
+        !this.isAttributeTypeList &&
+        !this.isAttributeTypeFile
+      );
     },
     inputType() {
       return this.isAttributeTypeLink ? 'url' : this.attributeType;
@@ -191,6 +200,9 @@ export default {
       this.isEditing = false;
       this.$emit('update', this.attributeKey, updatedValue);
     },
+    onUpdateFile(value) {
+      this.$emit('update', this.attributeKey, value);
+    },
     onDelete() {
       this.isEditing = false;
       this.v$.$reset();
@@ -241,7 +253,7 @@ export default {
         </div>
       </h4>
     </div>
-    <div v-if="notAttributeTypeCheckboxAndList">
+    <div v-if="isEditableAsInput">
       <div v-if="isEditing" v-on-clickaway="onClickAway">
         <div class="flex items-center w-full mb-2">
           <input
@@ -315,6 +327,14 @@ export default {
           />
         </div>
       </div>
+    </div>
+    <div v-if="isAttributeTypeFile" class="group/attribute">
+      <FileAttribute
+        :attribute="{ value }"
+        is-editing-view
+        :show-delete="false"
+        @update="onUpdateFile"
+      />
     </div>
     <div v-if="isAttributeTypeList">
       <MultiselectDropdown

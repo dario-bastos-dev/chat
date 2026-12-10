@@ -5,13 +5,16 @@ import instagramClient from 'dashboard/api/channel/instagramClient';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Banner from 'dashboard/components-next/banner/Banner.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
+import AccountPicker from './instagram/AccountPicker.vue';
 import { useAccount } from 'dashboard/composables/useAccount';
+import { useAlert } from 'dashboard/composables';
 import { META_RESTRICTION_STATUS_URL } from 'dashboard/constants/globals';
 
 const { t } = useI18n();
 const { isMetaInboxCreationDisabled } = useAccount();
 
 const hasError = ref(false);
+const connectionToken = ref('');
 const errorStateMessage = ref('');
 const errorStateDescription = ref('');
 const isRequestingAuthorization = ref(false);
@@ -21,6 +24,7 @@ const isInstagramConnectionDisabled = computed(
 
 onMounted(() => {
   const urlParams = new URLSearchParams(window.location.search);
+  connectionToken.value = urlParams.get('connection_token') || '';
   //  TODO: Handle error type
   // const errorType = urlParams.get('error_type');
   const errorCode = urlParams.get('code');
@@ -45,12 +49,17 @@ const requestAuthorization = async () => {
   if (isInstagramConnectionDisabled.value) return;
 
   isRequestingAuthorization.value = true;
-  const response = await instagramClient.generateAuthorization();
-  const {
-    data: { url },
-  } = response;
-
-  window.location.href = url;
+  try {
+    const {
+      data: { url },
+    } = await instagramClient.generateAuthorization();
+    window.location.href = url;
+  } catch (error) {
+    useAlert(
+      error.response?.data?.error || t('INBOX_MGMT.ADD.INSTAGRAM.ERROR_MESSAGE')
+    );
+    isRequestingAuthorization.value = false;
+  }
 };
 </script>
 
@@ -64,6 +73,11 @@ const requestAuthorization = async () => {
           v-dompurify-html="errorStateDescription"
         />
       </div>
+      <AccountPicker
+        v-else-if="connectionToken"
+        :connection-token="connectionToken"
+        @cancel="connectionToken = ''"
+      />
       <div
         v-else
         class="flex flex-col items-center justify-center w-full px-8 py-10 text-center rounded-2xl outline outline-1 outline-n-weak"

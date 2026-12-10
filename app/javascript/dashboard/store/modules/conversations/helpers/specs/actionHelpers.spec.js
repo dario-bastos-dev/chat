@@ -2,6 +2,7 @@ import {
   isOnMentionsView,
   isOnFoldersView,
   isOnParticipatingView,
+  isOnPinnedView,
 } from '../actionHelpers';
 
 describe('#isOnMentionsView', () => {
@@ -42,5 +43,19 @@ describe('#isOnParticipatingView', () => {
     expect(
       isOnParticipatingView({ route: { name: 'conversation_messages' } })
     ).toBe(false);
+  });
+});
+
+describe('#isOnPinnedView', () => {
+  it('return valid responses when passing the state', () => {
+    expect(isOnPinnedView({ route: { name: 'conversation_pinned' } })).toBe(
+      true
+    );
+    expect(
+      isOnPinnedView({ route: { name: 'conversation_through_pinned' } })
+    ).toBe(true);
+    expect(isOnPinnedView({ route: { name: 'conversation_messages' } })).toBe(
+      false
+    );
   });
 });

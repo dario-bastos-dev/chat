@@ -42,11 +42,20 @@
       "ASSIGN_SUCCESFUL": "Times atribuídos com sucesso.",
       "ASSIGN_FAILED": "Falha ao atribuir time. Por favor, tente novamente."
     },
+    "MACROS": {
+      "EXECUTE_MACRO": "Executar macro",
+      "EXECUTE_CONFIRMATION_LABEL": "Tem certeza de que deseja executar {macroName} em {n} conversa? | Tem certeza de que deseja executar {macroName} em {n} conversas?",
+      "QUEUED": "Macro adicionada à fila para {count} conversa. | Macro adicionada à fila para {count} conversas.",
+      "QUEUED_WITH_MISSING_ATTRIBUTES": "Macro adicionada à fila para {count} conversa. No momento, ela não tem os atributos obrigatórios e pode permanecer aberta. | Macro adicionada à fila para {count} conversas. No momento, pelo menos uma delas não tem os atributos obrigatórios e pode permanecer aberta."
+    },
     "REDISTRIBUTE": {
       "TOOLTIP": "Redistribuir",
       "ALL_AGENTS": "Todos os agentes da caixa de entrada",
       "ALL_CONFIRMATION_LABEL": "Redistribuir {n} conversa entre os agentes da caixa de entrada, tirando-a do responsável atual? | Redistribuir {n} conversas entre os agentes da caixa de entrada, tirando-as dos responsáveis atuais?",
       "TEAM_CONFIRMATION_LABEL": "Redistribuir {n} conversa entre os membros de {teamName}, tirando-a do responsável atual? | Redistribuir {n} conversas entre os membros de {teamName}, tirando-as dos responsáveis atuais?",
+      "RECEIVERS": "As conversas serão divididas igualmente entre {n} pessoas.",
+      "SINGLE_RECEIVER": "Só {name} pode receber: os demais não estão na caixa de entrada ou já são responsáveis por conversas desta seleção.",
+      "NO_RECEIVER": "Ninguém pode receber: os membros não estão na caixa de entrada ou já são responsáveis por conversas desta seleção.",
       "INCLUDE_DEALS": "Incluir negócios vinculados",
       "INCLUDE_DEALS_HELP": "Os negócios abertos do responsável anterior vão para o mesmo agente que receber a conversa.",
       "CONFIRM": "Redistribuir",

@@ -6,8 +6,8 @@ RSpec.describe 'Contacts API', type: :request do
     {
       attribute_key: 'email',
       filter_operator: 'contains',
-      values: 'looped',
-      query_operator: 'and',
+      values: ['looped'],
+      query_operator: nil,
       attribute_model: 'standard',
       custom_attribute_type: ''
     }
@@ -241,7 +241,7 @@ RSpec.describe 'Contacts API', type: :request do
       let(:admin) { create(:user, account: account, role: :administrator) }
 
       it 'enqueues a contact export job' do
-        expect(Account::ContactsExportJob).to receive(:perform_later).with(account.id, admin.id, nil, { :payload => nil, :label => nil }).once
+        expect(DataExports::ContactsJob).to receive(:perform_later).with(instance_of(DataExport), kind_of(String)).once
 
         post "/api/v1/accounts/#{account.id}/contacts/export",
              headers: admin.create_new_auth_token
@@ -250,28 +250,25 @@ RSpec.describe 'Contacts API', type: :request do
       end
 
       it 'enqueues a contact export job with sent_columns' do
-        expect(Account::ContactsExportJob).to receive(:perform_later).with(account.id, admin.id, %w[phone_number email],
-                                                                           { :payload => nil, :label => nil }).once
+        expect(DataExports::ContactsJob).to receive(:perform_later).with(instance_of(DataExport), kind_of(String)).once
 
         post "/api/v1/accounts/#{account.id}/contacts/export",
              headers: admin.create_new_auth_token,
              params: { column_names: %w[phone_number email] }
 
         expect(response).to have_http_status(:success)
+        expect(account.data_exports.last.export_options['column_names']).to eq(%w[phone_number email])
       end
 
       it 'enqueues a contact export job with payload' do
-        expect(Account::ContactsExportJob).to receive(:perform_later).with(account.id, admin.id, nil,
-                                                                           {
-                                                                             :payload => [ActionController::Parameters.new(email_filter).permit!],
-                                                                             :label => nil
-                                                                           }).once
+        expect(DataExports::ContactsJob).to receive(:perform_later).with(instance_of(DataExport), kind_of(String)).once
 
         post "/api/v1/accounts/#{account.id}/contacts/export",
              headers: admin.create_new_auth_token,
              params: { payload: [email_filter] }
 
         expect(response).to have_http_status(:success)
+        expect(account.data_exports.last.export_options['payload']).to eq([email_filter.stringify_keys])
       end
     end
   end
@@ -464,6 +461,21 @@ RSpec.describe 'Contacts API', type: :request do
         expect(response.body).to include('Invalid operator. The allowed operators for country_code are [equal_to,not_equal_to]')
       end
 
+      %w[contains does_not_contain].each do |operator|
+        it "rejects #{operator} for a numeric custom attribute" do
+          create(:custom_attribute_definition, account: account, attribute_model: :contact_attribute,
+                                               attribute_display_type: :number, attribute_key: 'contract_count')
+
+          post "/api/v1/accounts/#{account.id}/contacts/filter",
+               params: { payload: [{ attribute_key: 'contract_count', filter_operator: operator, values: ['12'] }] },
+               headers: admin.create_new_auth_token,
+               as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(response.parsed_body['error']).to start_with('Invalid operator. The allowed operators for contract_count are')
+        end
+      end
+
       it 'returns error the query value is invalid' do
         post "/api/v1/accounts/#{account.id}/contacts/filter",
              params: { payload: [
@@ -574,6 +586,13 @@ RSpec.describe 'Contacts API', type: :request do
         expect(json_response['payload']['contact']['custom_attributes']).to eq({ 'test' => 'test', 'test1' => 'test1' })
       end
 
+      it 'creates the contact as a lead' do
+        post "/api/v1/accounts/#{account.id}/contacts", headers: admin.create_new_auth_token,
+                                                        params: valid_params
+
+        expect(account.contacts.last).to be_lead
+      end
+
       it 'does not create the contact' do
         valid_params[:name] = 'test' * 999
 
@@ -629,6 +648,26 @@ RSpec.describe 'Contacts API', type: :request do
         # custom attributes are merged properly without overwriting existing ones
         expect(contact.custom_attributes).to eq({ 'test' => 'new test', 'test1' => 'test1', 'test2' => 'test2' })
         expect(contact.additional_attributes).to eq({ 'attr1' => 'attr1', 'attr2' => 'new attr2', 'attr3' => 'attr3' })
+      end
+
+      it 'stores a file attribute value as an object' do
+        file_value = {
+          'file_url' => 'https://example.com/rails/active_storage/blobs/redirect/abc/rg.pdf',
+          'file_name' => 'rg.pdf',
+          'file_type' => 'application/pdf',
+          'file_size' => 1024,
+          'blob_id' => 'abc'
+        }
+
+        patch "/api/v1/accounts/#{account.id}/contacts/#{contact.id}",
+              headers: admin.create_new_auth_token,
+              params: { custom_attributes: { identity_document: file_value } },
+              as: :json
+
+        expect(response).to have_http_status(:success)
+        expect(contact.reload.custom_attributes).to eq(
+          { 'test' => 'test', 'test1' => 'test1', 'identity_document' => file_value }
+        )
       end
 
       it 'prevents the update of contact of another account' do
@@ -761,6 +800,31 @@ RSpec.describe 'Contacts API', type: :request do
   end
 
   describe 'POST /api/v1/accounts/{account.id}/contacts/:id/destroy_custom_attributes' do
+    context 'when the removed attribute holds a file uploaded for it' do
+      let(:admin) { create(:user, account: account, role: :administrator) }
+      let(:blob) do
+        ActiveStorage::Blob.create_and_upload!(
+          io: StringIO.new('document'), filename: 'rg.pdf', content_type: 'application/pdf',
+          metadata: { CustomAttributeFiles::BLOB_ACCOUNT_KEY => account.id }
+        )
+      end
+      let!(:contact) do
+        create(:contact, account: account,
+                         custom_attributes: { identity_document: { file_url: 'https://example.com/rg.pdf', blob_id: blob.signed_id } })
+      end
+
+      it 'deletes the file' do
+        expect do
+          post "/api/v1/accounts/#{account.id}/contacts/#{contact.id}/destroy_custom_attributes",
+               headers: admin.create_new_auth_token,
+               params: { custom_attributes: ['identity_document'] },
+               as: :json
+        end.to have_enqueued_job(ActiveStorage::PurgeJob).with(blob)
+
+        expect(contact.reload.custom_attributes).to eq({})
+      end
+    end
+
     let(:custom_attributes) { { test: 'test', test1: 'test1' } }
     let!(:contact) { create(:contact, account: account, custom_attributes: custom_attributes) }
     let(:valid_params) { { custom_attributes: ['test'] } }

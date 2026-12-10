@@ -6,18 +6,22 @@ class ConversationApi extends ApiClient {
     super('conversations', { accountScoped: true });
   }
 
-  get({
-    inboxId,
-    status,
-    assigneeType,
-    page,
-    labels,
-    teamId,
-    conversationType,
-    sortBy,
-    updatedWithin,
-  }) {
+  get(
+    {
+      inboxId,
+      status,
+      assigneeType,
+      page,
+      labels,
+      teamId,
+      conversationType,
+      sortBy,
+      updatedWithin,
+    },
+    options = {}
+  ) {
     return axios.get(this.url, {
+      signal: options.signal,
       params: {
         inbox_id: inboxId,
         team_id: teamId,
@@ -32,10 +36,12 @@ class ConversationApi extends ApiClient {
     });
   }
 
-  filter(payload) {
+  filter(payload, options = {}) {
     return axios.post(`${this.url}/filter`, payload.queryData, {
+      signal: options.signal,
       params: {
         page: payload.page,
+        sort_by: payload.sortBy,
       },
     });
   }
@@ -114,6 +120,16 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/${conversationId}/transcript`, { email });
   }
 
+  getContactInfoRequestAvailability(conversationId, { signal } = {}) {
+    return axios.get(`${this.url}/${conversationId}/contact_info_request`, {
+      signal,
+    });
+  }
+
+  requestContactInfo(conversationId) {
+    return axios.post(`${this.url}/${conversationId}/contact_info_request`);
+  }
+
   updateCustomAttributes({ conversationId, customAttributes }) {
     return axios.post(`${this.url}/${conversationId}/custom_attributes`, {
       custom_attributes: customAttributes,
@@ -135,6 +151,18 @@ class ConversationApi extends ApiClient {
       `${this.url}/${conversationId}/group_participant_conversation`,
       { participant_jid: participantJid }
     );
+  }
+
+  addGroupParticipants({ conversationId, participants }) {
+    return axios.post(`${this.url}/${conversationId}/group_participants`, {
+      participants,
+    });
+  }
+
+  sendGroupInvite({ conversationId, phoneNumber }) {
+    return axios.post(`${this.url}/${conversationId}/group_invite`, {
+      phone_number: phoneNumber,
+    });
   }
 
   getAllAttachments(conversationId) {

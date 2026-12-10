@@ -46,6 +46,9 @@ class Whatsapp::IncomingMessageEvolutionGoService
       return
     end
 
+    # Reactions only mark the message they target: they create nothing and leave the conversation as it is.
+    return handle_reaction if reaction_message?
+
     # Handle edited messages (both incoming and fromMe)
     if edited_message?
       handle_edited_message
@@ -204,7 +207,7 @@ class Whatsapp::IncomingMessageEvolutionGoService
   end
 
   def groups_enabled?
-    ['true', true].include?(inbox.channel.provider_config&.dig('groups_enabled'))
+    inbox.channel.evolution_go_groups_enabled?
   end
 
   def group_jid
@@ -339,13 +342,18 @@ class Whatsapp::IncomingMessageEvolutionGoService
     message_params['locationMessage'] || message_params['liveLocationMessage']
   end
 
-  # Reactions and protocol frames (revoke, ephemeral settings, key distribution) carry no
-  # content and no media, so storing them would leave a blank bubble in the timeline.
+  # Protocol frames (revoke, ephemeral settings, key distribution) carry no content and no media,
+  # so storing them would leave a blank bubble in the timeline.
   def renderable_message?
-    return false if message_params.key?('reactionMessage')
     return false if message_params.key?('protocolMessage')
 
-    text_content.present? || detect_media.present? || location_params.present?
+    text_content.present? || detect_media.present? || location_params.present? || contact_cards.present?
+  end
+
+  # A shared contact arrives as contactMessage, or as contactsArrayMessage when several are sent
+  # at once. Each carries a vCard; the dashboard renders it from a :contact attachment.
+  def contact_cards
+    @contact_cards ||= (message_params.dig('contactsArrayMessage', 'contacts') || [message_params['contactMessage']]).compact
   end
 
   # --- Edited message handling ---
@@ -365,11 +373,47 @@ class Whatsapp::IncomingMessageEvolutionGoService
     # let one channel rewrite another account's message.
     message = inbox.messages.find_by(source_id: original_id)
     return if message.nil?
+    # An edit made from the dashboard comes back as a fromMe echo carrying the text already stored,
+    # or its WhatsApp-rendered form, and must not stack a second entry in the history.
+    return if [message.content, message.outgoing_content].include?(edited_text)
 
-    message.update!(content: "#{edited_text}#{I18n.t('conversations.messages.edited_suffix')}")
+    message.apply_edit!(edited_text)
     Rails.logger.info "[EVOLUTION_GO MSG] Updated message #{message.id} (edited)"
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION_GO MSG] Edit handling error: #{e.message}"
+  end
+
+  # --- Reaction handling ---
+
+  def reaction_message?
+    message_params.key?('reactionMessage')
+  end
+
+  # The emoji comes blank when the author took the reaction back. A reaction to a message that was
+  # never stored here, such as one sent before the inbox was connected, has nowhere to go.
+  def handle_reaction
+    reaction = message_params['reactionMessage']
+    target_id = reaction.dig('key', 'ID')
+    emoji = reaction['text'].to_s
+    # The payload is as untrusted as any webhook input: it gets the same check as a reaction sent from here.
+    return if target_id.blank? || (emoji.present? && !Message.reaction_emoji?(emoji))
+
+    # Scoped to the inbox, like edits: source_id is not unique across accounts.
+    target = inbox.messages.find_by(source_id: target_id)
+    return if target.nil?
+
+    recorded = target.record_reaction!(reaction_entry(emoji))
+    Rails.logger.info "[EVOLUTION_GO MSG] Reaction recorded on message #{target.id}" if recorded
+  end
+
+  # The business reacting from the phone shares one identity with the agents; the contact of a direct
+  # chat is the only other author, while a group tells its members apart by jid.
+  def reaction_entry(emoji)
+    entry = { 'emoji' => emoji, 'from_me' => from_me? }
+    return entry if from_me?
+    return entry.merge('name' => push_name.presence).compact unless is_group?
+
+    entry.merge('author_jid' => participant_jid, 'name' => push_name.presence || participant_phone).compact
   end
 
   # --- Contact management ---
@@ -679,57 +723,20 @@ class Whatsapp::IncomingMessageEvolutionGoService
   end
 
   # Who is in the group, as EvoGO reported it alongside the message. Kept on the conversation so a
-  # reply can mention a member without asking the API who they are. WhatsApp bumps
-  # ParticipantVersionID whenever the roster changes, which is what spares a write per message.
+  # reply can mention a member without asking the API who they are.
   def sync_group_participants
     return unless is_group?
     # Nothing new arrived and the roster is already stored: asking the API on every message of a
     # group whose payload omits groupData would be a request per message.
     return if group_data.blank? && @conversation.additional_attributes['group_participants'].present?
-    return if group_info['Participants'].blank?
 
-    version = group_info['ParticipantVersionID'].to_s
-    return if @conversation.additional_attributes['group_participants_version'] == version
+    roster = Whatsapp::EvolutionGoGroupRoster.new(inbox: inbox, group_info: group_info)
+    return unless roster.known?
+    return if @conversation.additional_attributes['group_participants_version'] == roster.version
 
-    @conversation.update!(
-      additional_attributes: @conversation.additional_attributes.merge(
-        'group_participants' => group_participants,
-        'group_participant_count' => group_info['ParticipantCount'],
-        'group_participants_version' => version
-      )
-    )
+    @conversation.update!(additional_attributes: @conversation.additional_attributes.merge(roster.attributes))
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION_GO MSG] Failed to store group participants: #{e.message}"
-  end
-
-  # A member is addressed by their lid on a lid group and by their phone otherwise, so both are
-  # kept. The owner counts as an admin: the distinction does not matter to anything downstream.
-  def group_participants
-    known = contact_names_by_phone
-    group_info['Participants'].map do |participant|
-      phone = participant['PhoneNumber']
-      {
-        'jid' => participant['JID'],
-        'lid' => participant['LID'],
-        'phone' => phone,
-        'name' => participant['DisplayName'].presence || known[phone.to_s.split('@').first],
-        'admin' => participant['IsAdmin'] == true || participant['IsSuperAdmin'] == true
-      }
-    end
-  end
-
-  # EvoGO leaves DisplayName empty for anyone who is not in the phone's own address book, so a
-  # member the account has already talked to is named after their contact. One query for the whole
-  # roster, and only while the roster is being written, which the version id already makes rare.
-  def contact_names_by_phone
-    phones = group_info['Participants'].filter_map { |p| p['PhoneNumber'].to_s.split('@').first.presence }
-    return {} if phones.empty?
-
-    inbox.account.contacts
-         .where(phone_number: phones.map { |phone| "+#{phone}" })
-         .pluck(:phone_number, :name)
-         .to_h { |phone_number, name| [phone_number.delete_prefix('+'), name.presence] }
-         .compact
   end
 
   # --- Message creation ---
@@ -742,6 +749,10 @@ class Whatsapp::IncomingMessageEvolutionGoService
       return
     end
 
+    contact_cards.present? ? create_contact_messages : create_regular_message
+  end
+
+  def create_regular_message
     @message = @conversation.messages.new(message_attributes)
 
     # Attachments are built on the unsaved message so the single save! below commits them in the
@@ -840,6 +851,48 @@ class Whatsapp::IncomingMessageEvolutionGoService
       # A pinned location names the place and the address; a live one only carries a caption.
       fallback_title: [location['name'], location['address'], location['caption']].compact_blank.join(' - ').presence
     )
+  end
+
+  # The dashboard only renders a contact card for a message holding a single attachment, so a batch
+  # of contacts becomes one message each. They share the payload's source_id, which keeps the
+  # redelivery check in create_message working; the transaction stops a half-saved batch. Since
+  # WhatsApp sees a single message, deleting one card for everyone removes the whole batch there.
+  def create_contact_messages
+    Message.transaction do
+      contact_cards.each do |card|
+        @message = @conversation.messages.new(message_attributes)
+        attach_contact(card)
+        @message.save!
+      end
+    end
+  end
+
+  # Same shape as the WhatsApp Cloud ingest: the card reads the number from fallback_title and the
+  # name from meta. The name is WhatsApp's displayName, already decoded; the vCard's N field may be
+  # quoted-printable or escaped, and the card only ever shows first and last name joined anyway.
+  def attach_contact(card)
+    vcard_lines = card['vcard'].to_s.split(/\r?\n/)
+    phone = vcard_phone(vcard_lines)
+
+    @message.attachments.new(
+      account_id: @message.account_id,
+      file_type: :contact,
+      fallback_title: phone.present? ? "+#{phone}" : '',
+      meta: { firstName: card['displayName'].presence || vcard_formatted_name(vcard_lines) }.compact
+    )
+  end
+
+  # waid is the number WhatsApp itself resolved, so it beats the TEL text, which is whatever the
+  # sender typed in their phonebook (and may lack the Brazilian ninth digit). Numbers off WhatsApp
+  # carry no waid.
+  def vcard_phone(lines)
+    tels = lines.grep(/\A(?:[\w-]+\.)?TEL[;:]/i)
+    tels.filter_map { |line| line[/waid=(\d+)/i, 1] }.first ||
+      tels.first.to_s.split(':', 2).last.to_s.gsub(/\D/, '')
+  end
+
+  def vcard_formatted_name(lines)
+    lines.grep(/\AFN[;:]/i).first.to_s.split(':', 2).last.presence
   end
 
   # EvoGO returns media inline as base64 and only fills mediaUrl when it has storage of its own.

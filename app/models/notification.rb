@@ -43,17 +43,19 @@ class Notification < ApplicationRecord
     participating_conversation_new_message: 5,
     sla_missed_first_response: 6,
     sla_missed_next_response: 7,
-    sla_missed_resolution: 8
+    sla_missed_resolution: 8,
+    voice_call_missed: 9,
+    deal_assignment: 10
   }.freeze
 
-  enum notification_type: NOTIFICATION_TYPES
+  enum :notification_type, NOTIFICATION_TYPES
 
   before_create :set_last_activity_at
   after_create_commit :process_notification_delivery, :dispatch_create_event
   after_destroy_commit :dispatch_destroy_event
   after_update_commit :dispatch_update_event
 
-  PRIMARY_ACTORS = ['Conversation'].freeze
+  PRIMARY_ACTORS = %w[Conversation Deal].freeze
 
   def push_event_data
     # Secondary actor could be nil for cases like system assigning conversation
@@ -81,8 +83,29 @@ class Notification < ApplicationRecord
       notification_type: notification_type,
       primary_actor_id: primary_actor_id,
       primary_actor_type: primary_actor_type,
-      primary_actor: primary_actor.push_event_data.with_indifferent_access.slice('conversation_id', 'id')
+      primary_actor: primary_actor.push_event_data.with_indifferent_access.slice('conversation_id', 'id'),
+      account_id: account_id
     }
+  end
+
+  # The mobile app only opens conversations. Other pushes go without navigation
+  # data and only tell the agent to open the browser.
+  def opens_in_mobile_app?
+    primary_actor_type == 'Conversation'
+  end
+
+  def mobile_push_message_body
+    return I18n.t('notifications.open_in_browser') unless opens_in_mobile_app?
+
+    push_message_body
+  end
+
+  # A deal does not use `push_event_data`: the mobile app reads `primary_actor.id`
+  # as a conversation id and would open an unrelated conversation.
+  def primary_actor_payload
+    return primary_actor.notification_push_data if primary_actor.is_a?(Deal)
+
+    primary_actor.push_event_data
   end
 
   # rubocop:disable Metrics/MethodLength
@@ -97,6 +120,8 @@ class Notification < ApplicationRecord
       'sla_missed_next_response' => 'notifications.notification_title.sla_missed_next_response',
       'sla_missed_resolution' => 'notifications.notification_title.sla_missed_resolution'
     }
+
+    return I18n.t('notifications.notification_title.deal_assignment', title: primary_actor.title) if deal_assignment?
 
     i18n_key = notification_title_map[notification_type]
     return '' unless i18n_key
@@ -120,6 +145,8 @@ class Notification < ApplicationRecord
       message_body(secondary_actor)
     when 'conversation_assignment', 'sla_missed_next_response', 'sla_missed_resolution'
       message_body((conversation.messages.incoming.last || conversation.messages.outgoing.last))
+    when 'deal_assignment'
+      "#{primary_actor.contact.name}: #{primary_actor.title}"
     else
       ''
     end
@@ -199,10 +226,12 @@ class Notification < ApplicationRecord
 
   def primary_actor_data
     {
-      primary_actor: primary_actor&.push_event_data,
+      primary_actor: primary_actor_payload,
       # TODO: Rename push_message_title to push_message_body
       push_message_title: push_message_body,
       push_message_body: push_message_body
     }
   end
 end
+
+Notification.prepend_mod_with('Notification')

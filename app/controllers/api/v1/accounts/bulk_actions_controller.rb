@@ -1,4 +1,6 @@
 class Api::V1::Accounts::BulkActionsController < Api::V1::Accounts::BaseController
+  before_action :validate_assignment_targets, only: :create, if: -> { normalized_type == 'Conversation' }
+
   def create
     case normalized_type
     when 'Conversation'
@@ -14,10 +16,30 @@ class Api::V1::Accounts::BulkActionsController < Api::V1::Accounts::BaseControll
     end
   end
 
+  def redistribution_preview
+    team = @current_account.teams.find(params[:team_id]) if params[:team_id].present?
+    conversations = @current_account.conversations.where(display_id: params[:ids])
+    agents = Conversations::RedistributeService.new(account: @current_account, conversations: conversations, team: team).candidates
+    render json: { agents: agents.map { |agent| { id: agent.id, name: agent.name } } }
+  end
+
   private
 
   def normalized_type
     params[:type].to_s.camelize
+  end
+
+  def validate_assignment_targets
+    fields = conversation_params[:fields] || {}
+
+    assignee_id = fields[:assignee_id]
+    return render_could_not_create_error('Invalid assignee_id') if !assignee_id.nil? && !@current_account.users.exists?(id: assignee_id)
+
+    team_id = fields[:team_id]
+    # The dashboard sends 0 to remove the team assignment; accept '0' from form-encoded requests too.
+    return if [nil, 0, '0'].include?(team_id) || @current_account.teams.exists?(id: team_id)
+
+    render_could_not_create_error('Invalid team_id')
   end
 
   def enqueue_conversation_job

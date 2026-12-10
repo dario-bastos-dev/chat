@@ -7,17 +7,20 @@ import {
   getSortedAgentsByAvailability,
   getAgentsByUpdatedPresence,
 } from 'dashboard/helper/agentHelper.js';
-import { picoSearch } from '@scmmishra/pico-search';
+import { picoSearch } from '@chatwoot/pico-search';
 import MenuItem from './menuItem.vue';
 import MenuItemWithSubmenu from './menuItemWithSubmenu.vue';
 import wootConstants from 'dashboard/constants/globals';
 import AgentLoadingPlaceholder from './agentLoadingPlaceholder.vue';
 import NextInput from 'dashboard/components-next/input/Input.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
+import { openCommandBar } from 'dashboard/modules/command-bar/openCommandBar';
+import { SNOOZE_CONVERSATION_PAGE } from 'dashboard/modules/command-bar/commands';
 
 const MENU = {
   MARK_AS_READ: 'mark-as-read',
   MARK_AS_UNREAD: 'mark-as-unread',
+  PIN: 'pin',
   PRIORITY: 'priority',
   STATUS: 'status',
   SNOOZE: 'snooze',
@@ -50,6 +53,10 @@ export default {
       type: Boolean,
       default: false,
     },
+    isPinned: {
+      type: Boolean,
+      default: false,
+    },
     inboxId: {
       type: Number,
       default: null,
@@ -76,6 +83,7 @@ export default {
     'assignPriority',
     'markAsUnread',
     'markAsRead',
+    'togglePin',
     'assignAgent',
     'assignTeam',
     'assignLabel',
@@ -101,6 +109,14 @@ export default {
       unreadOption: {
         label: this.$t('CONVERSATION.CARD_CONTEXT_MENU.MARK_AS_UNREAD'),
         icon: 'mail-unread',
+      },
+      pinOption: {
+        label: this.$t('CONVERSATION.CARD_CONTEXT_MENU.PIN'),
+        icon: 'i-lucide-pin',
+      },
+      unpinOption: {
+        label: this.$t('CONVERSATION.CARD_CONTEXT_MENU.UNPIN'),
+        icon: 'i-lucide-pin-off',
       },
       statusMenuConfig: [
         {
@@ -244,8 +260,7 @@ export default {
     },
     async snoozeConversation() {
       await this.$store.dispatch('setContextMenuChatId', this.chatId);
-      const ninja = document.querySelector('ninja-keys');
-      ninja.open({ parent: 'snooze_conversation' });
+      openCommandBar({ page: SNOOZE_CONVERSATION_PAGE });
     },
     assignPriority(priority) {
       this.$emit('assignPriority', priority);
@@ -297,18 +312,28 @@ export default {
   <div
     class="p-1 rounded-md shadow-xl bg-n-alpha-3/50 backdrop-blur-[100px] outline-1 outline outline-n-weak/50"
   >
-    <template v-if="isAllowed([MENU.MARK_AS_READ, MENU.MARK_AS_UNREAD])">
+    <template
+      v-if="isAllowed([MENU.MARK_AS_READ, MENU.MARK_AS_UNREAD, MENU.PIN])"
+    >
+      <template v-if="isAllowed([MENU.MARK_AS_READ, MENU.MARK_AS_UNREAD])">
+        <MenuItem
+          v-if="!hasUnreadMessages"
+          :option="unreadOption"
+          variant="icon"
+          @click.stop="$emit('markAsUnread')"
+        />
+        <MenuItem
+          v-else
+          :option="readOption"
+          variant="icon"
+          @click.stop="$emit('markAsRead')"
+        />
+      </template>
       <MenuItem
-        v-if="!hasUnreadMessages"
-        :option="unreadOption"
+        v-if="isAllowed([MENU.PIN])"
+        :option="isPinned ? unpinOption : pinOption"
         variant="icon"
-        @click.stop="$emit('markAsUnread')"
-      />
-      <MenuItem
-        v-else
-        :option="readOption"
-        variant="icon"
-        @click.stop="$emit('markAsRead')"
+        @click.stop="$emit('togglePin')"
       />
       <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
     </template>

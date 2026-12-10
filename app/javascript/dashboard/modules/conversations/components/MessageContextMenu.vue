@@ -1,4 +1,5 @@
 <script>
+import { defineAsyncComponent } from 'vue';
 import { useAlert } from 'dashboard/composables';
 import { mapGetters } from 'vuex';
 import { useMessageFormatter } from 'shared/composables/useMessageFormatter';
@@ -16,6 +17,8 @@ import MenuItem from '../../../components/widgets/conversation/contextMenu/menuI
 import { useTrack } from 'dashboard/composables';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 import ReportCaptainMessageDialog from './ReportCaptainMessageDialog.vue';
+import EditMessageDialog from './EditMessageDialog.vue';
+import { QUICK_REACTIONS } from 'dashboard/components-next/message/constants';
 
 export default {
   components: {
@@ -24,6 +27,13 @@ export default {
     ContextMenu,
     NextButton,
     ReportCaptainMessageDialog,
+    EditMessageDialog,
+    EmojiIconPicker: defineAsyncComponent(
+      () =>
+        import(
+          'dashboard/components-next/emoji-icon-picker/EmojiIconPicker.vue'
+        )
+    ),
   },
   props: {
     message: {
@@ -47,7 +57,7 @@ export default {
       default: false,
     },
   },
-  emits: ['open', 'close', 'replyTo'],
+  emits: ['open', 'close', 'replyTo', 'forwardEmail'],
   setup() {
     const { getPlainText } = useMessageFormatter();
 
@@ -59,6 +69,8 @@ export default {
     return {
       isCannedResponseModalOpen: false,
       showDeleteModal: false,
+      isReactionPickerOpen: false,
+      quickReactions: QUICK_REACTIONS,
     };
   },
   computed: {
@@ -83,6 +95,10 @@ export default {
       return useSnakeCase(
         this.message.content_attributes ?? this.message.contentAttributes
       );
+    },
+    businessReaction() {
+      const reactions = this.contentAttributes?.reactions || [];
+      return reactions.find(reaction => reaction.from_me)?.emoji || '';
     },
   },
   methods: {
@@ -118,7 +134,22 @@ export default {
       this.$emit('open', e);
     },
     handleClose(e) {
+      this.isReactionPickerOpen = false;
       this.$emit('close', e);
+    },
+    // Picking the emoji already given takes the reaction back, as on WhatsApp.
+    async handleReaction(emoji) {
+      const reaction = emoji === this.businessReaction ? '' : emoji;
+      this.handleClose();
+      try {
+        await this.$store.dispatch('reactToMessage', {
+          conversationId: this.conversationId,
+          messageId: this.messageId,
+          reaction,
+        });
+      } catch (error) {
+        useAlert(parseAPIErrorResponse(error));
+      }
     },
     async handleTranslate() {
       const { locale: accountLocale } = this.getAccount(this.currentAccountId);
@@ -140,6 +171,10 @@ export default {
       this.$emit('replyTo', this.message);
       this.handleClose();
     },
+    handleForwardEmail() {
+      this.$emit('forwardEmail');
+      this.handleClose();
+    },
     openDeleteModal() {
       this.handleClose();
       this.showDeleteModal = true;
@@ -158,6 +193,10 @@ export default {
     },
     closeDeleteModal() {
       this.showDeleteModal = false;
+    },
+    openEditDialog() {
+      this.handleClose();
+      this.$refs.editDialog?.open();
     },
     openReportDialog() {
       this.handleClose();
@@ -207,7 +246,50 @@ export default {
       :y="contextMenuPosition.y"
       @close="handleClose"
     >
-      <div class="menu-container">
+      <EmojiIconPicker
+        v-if="isReactionPickerOpen"
+        mode="emoji"
+        class="!relative"
+        @select="handleReaction($event.value)"
+      />
+      <div v-else class="menu-container">
+        <template v-if="enabledOptions['react']">
+          <div class="flex items-center gap-0.5 p-1">
+            <button
+              v-for="emoji in quickReactions"
+              :key="emoji"
+              type="button"
+              class="flex items-center justify-center text-lg rounded-lg size-8 hover:bg-n-alpha-2"
+              :class="{ 'bg-n-alpha-2': emoji === businessReaction }"
+              :aria-label="
+                $t('CONVERSATION.REACTIONS.REACT_WITH', { emoji: emoji })
+              "
+              @mousedown.prevent
+              @click.stop="handleReaction(emoji)"
+            >
+              {{ emoji }}
+            </button>
+            <NextButton
+              ghost
+              slate
+              sm
+              icon="i-lucide-plus"
+              :aria-label="$t('CONVERSATION.REACTIONS.MORE')"
+              @mousedown.prevent
+              @click.stop="isReactionPickerOpen = true"
+            />
+          </div>
+          <hr />
+        </template>
+        <MenuItem
+          v-if="enabledOptions['forwardEmail']"
+          :option="{
+            icon: 'arrow-forward',
+            label: $t('CONVERSATION.CONTEXT_MENU.FORWARD_EMAIL'),
+          }"
+          variant="icon"
+          @click.stop="handleForwardEmail"
+        />
         <MenuItem
           v-if="enabledOptions['replyTo']"
           :option="{
@@ -216,6 +298,15 @@ export default {
           }"
           variant="icon"
           @click.stop="handleReplyTo"
+        />
+        <MenuItem
+          v-if="enabledOptions['edit']"
+          :option="{
+            icon: 'edit',
+            label: $t('CONVERSATION.CONTEXT_MENU.EDIT'),
+          }"
+          variant="icon"
+          @click.stop="openEditDialog"
         />
         <MenuItem
           v-if="enabledOptions['copy']"
@@ -276,6 +367,13 @@ export default {
         />
       </div>
     </ContextMenu>
+    <EditMessageDialog
+      v-if="enabledOptions['edit']"
+      ref="editDialog"
+      :conversation-id="conversationId"
+      :message-id="messageId"
+      :content="message.original_content"
+    />
     <ReportCaptainMessageDialog
       v-if="enabledOptions['report']"
       ref="reportDialog"

@@ -90,7 +90,11 @@ class Api::V1::Accounts::DealsController < Api::V1::Accounts::BaseController
 
     new_stage = policy_scope(Pipeline).find(@deal.pipeline_id).stages.find(params[:stage_id])
 
-    @deal.move_to_stage!(new_stage, params[:position])
+    @deal.move_to_stage!(
+      new_stage,
+      previous_deal: drop_neighbor(new_stage, params[:previous_deal_id]),
+      next_deal: drop_neighbor(new_stage, params[:next_deal_id])
+    )
     render :show
   end
 
@@ -124,6 +128,15 @@ class Api::V1::Accounts::DealsController < Api::V1::Accounts::BaseController
     @deal = Current.account.deals.find(params[:id])
   end
 
+  # Na ordem manual, o Kanban manda os cards que ficaram logo acima e logo abaixo
+  # do solto. Um vizinho que ja saiu da etapa (board desatualizado) da 404, e o
+  # Kanban recarrega o board.
+  def drop_neighbor(stage, deal_id)
+    return if deal_id.blank?
+
+    policy_scope(Deal).where(stage_id: stage.id).find(deal_id)
+  end
+
   # Guards against creating a deal inside a pipeline the user cannot see.
   def visible_stage!
     Stage.joins(:pipeline).merge(policy_scope(Pipeline)).find(deal_params[:stage_id])
@@ -146,7 +159,7 @@ class Api::V1::Accounts::DealsController < Api::V1::Accounts::BaseController
   def deal_params
     params.require(:deal).permit(
       :title, :value, :stage_id, :contact_id, :inbox_id,
-      :assignee_id, :position,
+      :assignee_id,
       custom_attributes: {},
       labels: []
     )

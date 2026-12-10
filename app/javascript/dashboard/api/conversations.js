@@ -10,6 +10,13 @@ class ConversationApi extends ApiClient {
     return axios.get(`${this.url}/${conversationID}/labels`);
   }
 
+  getCampaignHistory(conversationId, { before, signal } = {}) {
+    return axios.get(`${this.url}/${conversationId}/campaign_history`, {
+      params: { before },
+      signal,
+    });
+  }
+
   updateLabels(conversationID, labels) {
     return axios.post(`${this.url}/${conversationID}/labels`, { labels });
   }
@@ -18,12 +25,28 @@ class ConversationApi extends ApiClient {
     return axios.post(`${this.url}/export`, queryPayload);
   }
 
+  getSuggestions(conversationID, type) {
+    return axios.get(`${this.url}/${conversationID}/suggestions/${type}`);
+  }
+
   getUnreadCounts() {
     return axios.get(`${this.url}/unread_counts`);
   }
 
   getSidebarCounts() {
     return axios.get(`${this.url}/sidebar_counts`);
+  }
+
+  getPins() {
+    return axios.get(`${this.url}/pins`);
+  }
+
+  pin(conversationId) {
+    return axios.post(`${this.url}/${conversationId}/pin`);
+  }
+
+  unpin(conversationId) {
+    return axios.delete(`${this.url}/${conversationId}/pin`);
   }
 }
 

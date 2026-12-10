@@ -18,11 +18,18 @@ import {
 } from 'dashboard/components-next/NewConversation/helpers/composeConversationHelper';
 
 import Popover from 'dashboard/components-next/popover/Popover.vue';
+import TabBar from 'dashboard/components-next/tabbar/TabBar.vue';
 import ComposeNewConversationForm from 'dashboard/components-next/NewConversation/components/ComposeNewConversationForm.vue';
+import WhatsappGroupForm from 'dashboard/components-next/NewConversation/components/WhatsappGroupForm.vue';
 
 const props = defineProps({
   contactId: {
     type: String,
+    default: null,
+  },
+  // Inbox to start on, when the contact can be reached through it.
+  inboxId: {
+    type: Number,
     default: null,
   },
   align: {
@@ -46,6 +53,7 @@ const targetInbox = ref(null);
 const isCreatingContact = ref(false);
 const isFetchingInboxes = ref(false);
 const isSearching = ref(false);
+const isComposingGroup = ref(false);
 
 const formState = reactive({
   message: '',
@@ -83,6 +91,26 @@ const directUploadsEnabled = computed(
 );
 
 const activeContact = computed(() => contactById.value(props.contactId));
+
+// A group is not started from a contact, so the choice is only offered from the blank composer.
+const groupInboxes = computed(() =>
+  inboxesList.value.filter(
+    inbox => inbox.provider === 'evolution_go' && inbox.groups_enabled
+  )
+);
+const canComposeGroup = computed(
+  () => !props.contactId && groupInboxes.value.length > 0
+);
+const composeTabs = computed(() => [
+  {
+    key: 'conversation',
+    label: t('CONVERSATION.WHATSAPP_GROUP.TAB_CONVERSATION'),
+  },
+  { key: 'group', label: t('CONVERSATION.WHATSAPP_GROUP.TAB_GROUP') },
+]);
+const onComposeTabChanged = tab => {
+  isComposingGroup.value = tab.key === 'group';
+};
 
 const onContactSearch = debounce(
   async query => {
@@ -209,6 +237,7 @@ const onPopoverShow = () => {
 };
 
 const onPopoverHide = () => {
+  isComposingGroup.value = false;
   emitter.emit(BUS_EVENTS.NEW_CONVERSATION_MODAL, false);
   emit('close');
 };
@@ -239,6 +268,20 @@ watch(
 );
 
 onMounted(() => resetContacts());
+
+// Picks inboxId only as the form opens, so a later store update to the contact never undoes an
+// inbox the agent changed or cleared.
+const open = () => {
+  if (props.inboxId && !targetInbox.value) {
+    targetInbox.value =
+      selectedContact.value?.contactInboxes?.find(
+        inbox => inbox.id === props.inboxId
+      ) ?? null;
+  }
+  popoverRef.value?.show();
+};
+
+defineExpose({ open });
 </script>
 
 <template>
@@ -254,7 +297,24 @@ onMounted(() => resetContacts());
       <slot name="trigger" :is-open="isOpen" />
     </template>
     <template #content>
+      <div
+        v-if="canComposeGroup"
+        class="mb-2 w-fit rounded-xl bg-n-alpha-3 border border-n-strong backdrop-blur-[100px]"
+      >
+        <TabBar
+          :tabs="composeTabs"
+          :initial-active-tab="isComposingGroup ? 1 : 0"
+          @tab-changed="onComposeTabChanged"
+        />
+      </div>
+      <WhatsappGroupForm
+        v-if="isComposingGroup && canComposeGroup"
+        :inboxes="groupInboxes"
+        @discard="closeCompose"
+        @created="closeCompose"
+      />
       <ComposeNewConversationForm
+        v-else
         :form-state="formState"
         :contacts="contacts"
         :contact-id="contactId"

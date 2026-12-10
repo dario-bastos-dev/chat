@@ -5,7 +5,7 @@
 #  id              :bigint           not null, primary key
 #  account_id      :bigint           not null
 #  conversation_id :bigint           not null
-#  created_by_id   :bigint           not null
+#  created_by_id   :bigint
 #  title           :string           not null
 #  content         :text             not null
 #  scheduled_at    :datetime         not null
@@ -22,13 +22,15 @@
 class ScheduledMessage < ApplicationRecord
   belongs_to :account
   belongs_to :conversation
-  belongs_to :created_by, class_name: 'User'
+  # Opcional porque excluir o usuario mantem o agendamento sem autor; criar ainda exige um.
+  belongs_to :created_by, class_name: 'User', optional: true
   # Origem do agendamento quando ele parte do Kanban; a mensagem continua sendo da conversa.
   belongs_to :deal, optional: true
 
-  enum status: { pending: 0, sent: 1, cancelled: 2 }
+  enum :status, { pending: 0, sent: 1, cancelled: 2 }
 
   validates :title, :content, :scheduled_at, presence: true
+  validates :created_by, presence: true, on: :create
   validate :scheduled_at_must_be_in_future, on: :create
   validate :template_required_for_whatsapp_cloud, on: :create
 

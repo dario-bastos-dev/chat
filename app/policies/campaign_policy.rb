@@ -18,4 +18,10 @@ class CampaignPolicy < ApplicationPolicy
   def destroy?
     @account_user.administrator?
   end
+
+  def audience_estimate?
+    @account_user.administrator?
+  end
 end
+
+CampaignPolicy.prepend_mod_with('CampaignPolicy')

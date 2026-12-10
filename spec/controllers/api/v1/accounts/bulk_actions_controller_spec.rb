@@ -34,10 +34,38 @@ RSpec.describe 'Api::V1::Accounts::BulkActionsController', type: :request do
     context 'when it is an authenticated user' do
       let!(:agent) { create(:user, account: account, role: :agent) }
 
+      before do
+        Conversation.all.find_each { |conversation| create(:inbox_member, inbox: conversation.inbox, user: agent) }
+      end
+
       it 'Ignores bulk_actions for wrong type' do
         post "/api/v1/accounts/#{account.id}/bulk_actions",
              headers: agent.create_new_auth_token,
              params: { type: 'Test', fields: { status: 'snoozed' }, ids: %w[1 2 3] }
+
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+
+      it 'Rejects bulk assignment to an assignee outside the account' do
+        other_user = create(:user, account: create(:account))
+
+        expect do
+          post "/api/v1/accounts/#{account.id}/bulk_actions",
+               headers: agent.create_new_auth_token,
+               params: { type: 'Conversation', fields: { assignee_id: other_user.id }, ids: Conversation.first(2).pluck(:display_id) }
+        end.not_to have_enqueued_job(BulkActionsJob)
+
+        expect(response).to have_http_status(:unprocessable_entity)
+      end
+
+      it 'Rejects bulk assignment to a team outside the account' do
+        other_team = create(:team, account: create(:account))
+
+        expect do
+          post "/api/v1/accounts/#{account.id}/bulk_actions",
+               headers: agent.create_new_auth_token,
+               params: { type: 'Conversation', fields: { team_id: other_team.id }, ids: Conversation.first(2).pluck(:display_id) }
+        end.not_to have_enqueued_job(BulkActionsJob)
 
         expect(response).to have_http_status(:unprocessable_entity)
       end
@@ -202,6 +230,10 @@ RSpec.describe 'Api::V1::Accounts::BulkActionsController', type: :request do
     context 'when it is an authenticated user' do
       let!(:agent) { create(:user, account: account, role: :agent) }
 
+      before do
+        Conversation.all.find_each { |conversation| create(:inbox_member, inbox: conversation.inbox, user: agent) }
+      end
+
       it 'Bulk delete conversation labels' do
         Conversation.first.add_labels(%w[support priority_customer])
         Conversation.second.add_labels(%w[support priority_customer])
@@ -255,6 +287,31 @@ RSpec.describe 'Api::V1::Accounts::BulkActionsController', type: :request do
         expect(response).to have_http_status(:success)
       end
 
+      it 'permits contact label removal params' do
+        contact_one = create(:contact, account: account)
+        contact_two = create(:contact, account: account)
+
+        expect do
+          post "/api/v1/accounts/#{account.id}/bulk_actions",
+               headers: agent.create_new_auth_token,
+               params: {
+                 type: 'Contact',
+                 ids: [contact_one.id, contact_two.id],
+                 labels: { remove: %w[vip support] },
+                 extra: 'ignored'
+               }
+        end.to have_enqueued_job(Contacts::BulkActionJob).with(
+          account.id,
+          agent.id,
+          hash_including(
+            'ids' => [contact_one.id.to_s, contact_two.id.to_s],
+            'labels' => hash_including('remove' => %w[vip support])
+          )
+        )
+
+        expect(response).to have_http_status(:success)
+      end
+
       it 'returns unauthorized for delete action when user is not admin' do
         contact = create(:contact, account: account)
 
@@ -301,6 +358,8 @@ RSpec.describe 'Api::V1::Accounts::BulkActionsController', type: :request do
     end
 
     it 'lets an agent redistribute conversations without deals' do
+      # Bulk actions only reach conversations the requester can access.
+      create(:inbox_member, inbox: redistributed.inbox, user: agent)
       perform_enqueued_jobs(only: BulkActionsJob) { redistribute(agent, team_id: team_1.id, include_deals: false) }
 
       expect(response).to have_http_status(:success)
@@ -318,6 +377,45 @@ RSpec.describe 'Api::V1::Accounts::BulkActionsController', type: :request do
       foreign_team = create(:team)
 
       expect { redistribute(administrator, team_id: foreign_team.id) }.not_to have_enqueued_job(BulkActionsJob)
+
+      expect(response).to have_http_status(:not_found)
+    end
+  end
+
+  describe 'POST /api/v1/accounts/{account.id}/bulk_actions/redistribution_preview' do
+    let(:agent) { create(:user, account: account, role: :agent) }
+    let(:inbox) { create(:inbox, account: account) }
+    let(:teammate) { create(:user, account: account, role: :agent, name: 'Teammate') }
+    let(:outsider) { create(:user, account: account, role: :agent, name: 'Outsider') }
+    let(:off_inbox) { create(:user, account: account, role: :agent, name: 'Off inbox') }
+    let(:from_agent_1) { create(:conversation, account: account, inbox: inbox, assignee: agent_1) }
+    let(:from_agent_2) { create(:conversation, account: account, inbox: inbox, assignee: agent_2) }
+
+    before do
+      [agent_1, agent_2, teammate, outsider].each { |user| create(:inbox_member, inbox: inbox, user: user) }
+      [agent_1, agent_2, teammate, off_inbox].each { |user| create(:team_member, team: team_1, user: user) }
+    end
+
+    def preview(params)
+      post "/api/v1/accounts/#{account.id}/bulk_actions/redistribution_preview",
+           headers: agent.create_new_auth_token, params: params, as: :json
+    end
+
+    it 'lists the team members of the inbox that will receive, leaving out the current assignees' do
+      preview(ids: [from_agent_1.display_id, from_agent_2.display_id], team_id: team_1.id)
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body['agents']).to eq([{ 'id' => teammate.id, 'name' => 'Teammate' }])
+    end
+
+    it 'lists every other inbox member when no team is given' do
+      preview(ids: [from_agent_1.display_id, from_agent_2.display_id])
+
+      expect(response.parsed_body['agents'].pluck('id')).to contain_exactly(teammate.id, outsider.id)
+    end
+
+    it 'returns not found for a team from another account' do
+      preview(ids: [from_agent_1.display_id], team_id: create(:team).id)
 
       expect(response).to have_http_status(:not_found)
     end

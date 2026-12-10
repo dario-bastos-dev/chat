@@ -3,6 +3,9 @@ module Enterprise::Message
     base.class_eval do
       has_one :call, class_name: 'Call', foreign_key: :message_id, dependent: :nullify, inverse_of: :message
 
+      validate :validate_anonymous_caller_reply, on: :create
+      after_update_commit :sync_campaign_recipient, if: :campaign_delivery_progressed?
+
       scope :with_call, -> { includes(call: [:contact, { inbox: :channel }]) }
       # Scheduling and freshness checks must share this scope so an email auto reply cannot cancel a pending response.
       scope :captain_response_triggering, lambda {
@@ -29,6 +32,27 @@ module Enterprise::Message
 
   private
 
+  # The campaign sender changes the message once the provider answers (its id, or a failure), and delivery
+  # receipts change it again; each of those is a step the campaign analytics count.
+  def campaign_delivery_progressed?
+    return false unless outgoing? && additional_attributes.to_h['campaign_id'].present?
+    return false unless saved_change_to_source_id? || saved_change_to_status?
+
+    # Only WhatsApp Lite campaigns keep recipients, so messages of other campaigns enqueue nothing.
+    Enterprise::Campaign::WHATSAPP_LITE_PROVIDERS.include?(inbox.channel.try(:provider))
+  end
+
+  def sync_campaign_recipient
+    Campaigns::SyncRecipientJob.perform_later(self)
+  end
+
+  def validate_anonymous_caller_reply
+    return if private? || voice_call? || (!outgoing? && !template?)
+    return unless conversation.contact_inbox.anonymous_caller?
+
+    errors.add(:base, I18n.t('errors.conversations.anonymous_caller_reply'))
+  end
+
   def reopen_resolved_conversation
     assistant = conversation.inbox.captain_assistant
 
@@ -50,6 +74,7 @@ module Enterprise::Message
     Current.executed_by = nil
 
     begin
+      conversation.ai_assignee = nil if conversation.ai_assignee_type == 'Captain::Assistant'
       conversation.open!
       return unless conversation.saved_change_to_status?
 

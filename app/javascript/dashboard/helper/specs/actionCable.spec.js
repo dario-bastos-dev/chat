@@ -1,6 +1,8 @@
-import { describe, it, beforeEach, expect, vi } from 'vitest';
+import { describe, it, beforeEach, afterEach, expect, vi } from 'vitest';
 import ActionCableConnector from '../actionCable';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
+import { BUS_EVENTS } from 'shared/constants/busEvents';
+import { emitter } from 'shared/helpers/mitt';
 
 vi.mock('shared/helpers/mitt', () => ({
   emitter: {
@@ -96,7 +98,7 @@ describe('ActionCableConnector - Copilot Tests', () => {
     });
 
     it('rings an incoming whatsapp call for an online agent', () => {
-      store.$store.getters.getCurrentUserAvailability = 'online';
+      store.$store.getters.getCurrentUserReceivesCalls = true;
 
       actionCable.onVoiceCallIncoming(incomingCall);
 
@@ -112,7 +114,7 @@ describe('ActionCableConnector - Copilot Tests', () => {
     });
 
     it('does not ring when the agent is not online', () => {
-      store.$store.getters.getCurrentUserAvailability = 'busy';
+      store.$store.getters.getCurrentUserReceivesCalls = false;
 
       actionCable.onVoiceCallIncoming(incomingCall);
 
@@ -150,6 +152,24 @@ describe('ActionCableConnector - Copilot Tests', () => {
     });
   });
 
+  describe('conversation.group_participants_updated', () => {
+    it('applies the new members of a WhatsApp group to the conversation', () => {
+      const conversation = {
+        id: 7,
+        additional_attributes: { group_participants: [{ jid: '2704@lid' }] },
+      };
+
+      actionCable.events['conversation.group_participants_updated'](
+        conversation
+      );
+
+      expect(mockDispatch).toHaveBeenCalledWith(
+        'updateConversation',
+        conversation
+      );
+    });
+  });
+
   describe('copilot event handlers', () => {
     it('should register the copilot.message.created event handler', () => {
       expect(Object.keys(actionCable.events)).toContain(
@@ -175,6 +195,97 @@ describe('ActionCableConnector - Copilot Tests', () => {
       expect(mockDispatch).toHaveBeenCalledWith(
         'copilotMessages/upsert',
         copilotData
+      );
+    });
+  });
+
+  describe('Captain Playground event handlers', () => {
+    it('registers the captain.playground.response event handler', () => {
+      expect(actionCable.events['captain.playground.response']).toBe(
+        actionCable.onCaptainPlaygroundResponse
+      );
+    });
+
+    it('emits the Playground response on the dashboard event bus', () => {
+      const playgroundData = {
+        account_id: 1,
+        request_id: 'playground-request-1',
+        response: 'Hello from Captain',
+      };
+
+      actionCable.onReceived({
+        event: 'captain.playground.response',
+        data: playgroundData,
+      });
+
+      expect(emitter.emit).toHaveBeenCalledWith(
+        BUS_EVENTS.CAPTAIN_PLAYGROUND_RESPONSE,
+        playgroundData
+      );
+    });
+  });
+
+  // Mensagens mudam a atividade dos negocios sem gerar deal.updated. O aviso
+  // tem evento proprio: so o Kanban ordenado por atividade recarrega com ele.
+  describe('deal.activity', () => {
+    it('emits the deal activity notice for the active account', () => {
+      const data = { account_id: 1 };
+
+      actionCable.onReceived({ event: 'deal.activity', data });
+
+      expect(emitter.emit).toHaveBeenCalledWith(BUS_EVENTS.DEAL_ACTIVITY, data);
+      expect(emitter.emit).not.toHaveBeenCalledWith(
+        BUS_EVENTS.DEAL_CHANGED,
+        expect.anything()
+      );
+    });
+  });
+
+  describe('monitor.updated', () => {
+    it('forwards updates for the active account', () => {
+      const data = { account_id: 1, monitor_id: 2, data_revision: 3 };
+
+      actionCable.onReceived({ event: 'monitor.updated', data });
+
+      expect(emitter.emit).toHaveBeenCalledWith(
+        BUS_EVENTS.MONITOR_UPDATED,
+        data
+      );
+    });
+
+    it('ignores updates from another account', () => {
+      actionCable.onReceived({
+        event: 'monitor.updated',
+        data: { account_id: 2, monitor_id: 2 },
+      });
+
+      expect(emitter.emit).not.toHaveBeenCalledWith(
+        BUS_EVENTS.MONITOR_UPDATED,
+        expect.anything()
+      );
+    });
+  });
+
+  describe('presence.update', () => {
+    it('updates the work preferences of the current user', () => {
+      const workPreferences = {
+        accepts_conversations: true,
+        accepts_calls: false,
+      };
+
+      actionCable.onReceived({
+        event: 'presence.update',
+        data: {
+          account_id: 1,
+          users: { 1: 'online' },
+          contacts: {},
+          work_preferences: workPreferences,
+        },
+      });
+
+      expect(mockDispatch).toHaveBeenCalledWith(
+        'setCurrentUserWorkPreferences',
+        workPreferences
       );
     });
   });

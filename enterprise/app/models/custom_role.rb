@@ -29,6 +29,7 @@
 # - 'deal_unassigned_manage': Can manage unassigned deals and those assigned to them.
 # - 'deal_own_manage': Can manage only the deals assigned to them.
 # - 'pipeline_manage': Can manage pipelines and their stages.
+# - 'campaign_manage': Can manage campaigns.
 
 class CustomRole < ApplicationRecord
   belongs_to :account
@@ -51,6 +52,7 @@ class CustomRole < ApplicationRecord
     deal_unassigned_manage
     deal_own_manage
     pipeline_manage
+    campaign_manage
   ].freeze
 
   # Deal permissions ordered from the widest scope to the narrowest. The first

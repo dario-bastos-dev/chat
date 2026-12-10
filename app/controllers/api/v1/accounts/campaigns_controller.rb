@@ -9,7 +9,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   def show; end
 
   def create
-    @campaign = Current.account.campaigns.new(campaign_params.except(:attachments))
+    @campaign = build_campaign
     
     if campaign_params[:attachments].present?
       campaign_params[:attachments].each do |uploaded_file|
@@ -34,7 +34,18 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   end
 
   def update
-    @campaign.update!(campaign_params)
+    @campaign.with_lock do
+      # Paused exists only in this fork, and a paused campaign can still be resumed, stopped or edited.
+      if @campaign.one_off? && (@campaign.processing? || @campaign.completed?)
+        render json: { error: 'The campaign has already started' }, status: :unprocessable_entity
+      else
+        # The audience keeps its agent, so an admin editing the campaign does not redirect it to their own leads.
+        audience_owner_id = @campaign.audience_assignee_id || Current.user.id
+        @campaign.assign_attributes(campaign_params)
+        @campaign.assign_audience_to(audience_owner_id)
+        @campaign.save!
+      end
+    end
   end
 
   def destroy
@@ -43,31 +54,39 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   end
 
   def audience_estimate
-    target_type = params[:target_type] || 'contacts'
-    label_ids = params[:label_ids] || []
-    inbox_id = params[:inbox_id]
+    estimate_params = audience_estimate_params
+    resolver = Campaigns::AudienceResolver.new(
+      account: Current.account,
+      inbox_id: estimate_params[:inbox_id],
+      target_type: estimate_params[:target_type],
+      label_ids: estimate_params[:label_ids],
+      stage_ids: estimate_params[:stage_ids],
+      assignee_id: estimate_params[:assignee_id]
+    )
 
-    if label_ids.blank?
-      render json: { count: 0 } and return
-    end
-
-    audience_labels = Current.account.labels.where(id: label_ids).pluck(:title)
-    if audience_labels.blank?
-      render json: { count: 0 } and return
-    end
-
-    count = if target_type == 'conversations'
-              Current.account.conversations.where(inbox_id: inbox_id, status: :open).tagged_with(audience_labels, any: true).count
-            else
-              Current.account.contacts.tagged_with(audience_labels, any: true).count
-            end
-    render json: { count: count }
+    render json: { count: resolver.recipients.count }
   end
 
   private
 
+  # permit drops malformed ids, so a dropped filter is rejected instead of silently changing who is counted.
+  def audience_estimate_params
+    permitted = params.permit(:inbox_id, :target_type, :assignee_id, label_ids: [], stage_ids: [])
+    %i[label_ids stage_ids assignee_id].each do |key|
+      raise ActionController::ParameterMissing, key if params.key?(key) && !permitted.key?(key)
+    end
+
+    permitted
+  end
+
   def campaign
-    @campaign ||= Current.account.campaigns.find_by(display_id: params[:id])
+    @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])
+  end
+
+  def build_campaign
+    new_campaign = Current.account.campaigns.new(campaign_params.except(:attachments))
+    new_campaign.assign_audience_to(Current.user.id)
+    new_campaign
   end
 
   def campaign_params
