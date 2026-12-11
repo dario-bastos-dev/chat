@@ -91,6 +91,12 @@ const campaign = computed(() =>
   campaigns.value.find(record => String(record.id) === String(campaignId.value))
 );
 
+// The reached recipients are recorded as contacts or as conversations, so the server keeps the target
+// once the campaign has reached someone.
+const isTargetLocked = computed(
+  () => isEditMode.value && (campaign.value?.conversations_count ?? 0) > 0
+);
+
 const findLeadOwner = record =>
   record?.audience?.find(item => item.type === 'Assignee');
 
@@ -574,13 +580,19 @@ const handleReschedule = async () => {
               <label
                 v-for="target in ['contacts', 'conversations']"
                 :key="target"
-                class="flex items-center gap-2 cursor-pointer"
+                class="flex items-center gap-2"
+                :class="
+                  isTargetLocked
+                    ? 'cursor-not-allowed opacity-60'
+                    : 'cursor-pointer'
+                "
               >
                 <input
                   v-model="state.targetType"
                   type="radio"
                   name="targetType"
                   :value="target"
+                  :disabled="isTargetLocked"
                   class="size-4 accent-n-blue-9"
                 />
                 <span class="text-sm text-n-slate-12">
@@ -592,6 +604,9 @@ const handleReschedule = async () => {
                 </span>
               </label>
             </div>
+            <span v-if="isTargetLocked" class="text-xs text-n-slate-11">
+              {{ t('CAMPAIGN.WHATSAPP.CREATE.FORM.TARGET_TYPE.LOCKED') }}
+            </span>
           </div>
           <AudienceFields
             v-model="state.audienceIds"

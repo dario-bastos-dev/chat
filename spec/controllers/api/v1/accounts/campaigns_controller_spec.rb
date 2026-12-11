@@ -35,6 +35,20 @@ RSpec.describe 'Campaigns API', type: :request do
         body = JSON.parse(response.body, symbolize_names: true)
         expect(body.first[:id]).to eq(campaign.display_id)
       end
+
+      it 'reports the delivery progress of one-off campaigns as a count' do
+        whatsapp_channel = create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud',
+                                                     validate_provider_config: false, sync_templates: false)
+        create(:campaign, account: account, inbox: whatsapp_channel.inbox, processed_deliveries: [11, 12])
+
+        get "/api/v1/accounts/#{account.id}/campaigns",
+            headers: administrator.create_new_auth_token,
+            as: :json
+
+        one_off = JSON.parse(response.body, symbolize_names: true).find { |item| item[:campaign_type] == 'one_off' }
+        expect(one_off[:conversations_count]).to eq(2)
+        expect(one_off).not_to have_key(:processed_deliveries)
+      end
     end
   end
 
@@ -259,6 +273,96 @@ RSpec.describe 'Campaigns API', type: :request do
         expect(response).to have_http_status(:success)
         expect(campaign.reload).to have_attributes(title: 'Updated while paused', campaign_status: 'paused')
       end
+
+      %w[processing unknown].each do |requested_status|
+        it "rejects #{requested_status} as the requested status" do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: requested_status }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(campaign.reload).to be_paused
+        end
+      end
+    end
+
+    context 'when processing' do
+      let(:status) { 'processing' }
+
+      %w[paused completed].each do |requested_status|
+        it "accepts #{requested_status}, which the next delivery step honours" do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: requested_status }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(campaign.reload.campaign_status).to eq(requested_status)
+        end
+      end
+
+      context 'when the campaign is an SMS one' do
+        let(:inbox) { create(:inbox, account: account, channel: create(:channel_twilio_sms, account: account)) }
+
+        it 'rejects a pause, since the SMS sender does not reread the campaign while sending' do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: 'paused' }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(campaign.reload).to be_processing
+        end
+      end
+
+      it 'rejects a pause that also edits the campaign' do
+        original_title = campaign.title
+        patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+              params: { campaign_status: 'paused', title: 'Changed while sending' }, headers: administrator.create_new_auth_token, as: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(campaign.reload).to have_attributes(title: original_title, campaign_status: 'processing')
+      end
+    end
+  end
+
+  describe 'creating a campaign with an attachment' do
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:channel) { create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false) }
+    let(:inbox) { create(:inbox, channel: channel, account: account) }
+    let(:file) { fixture_file_upload(Rails.root.join('spec/assets/avatar.png'), 'image/png') }
+
+    def create_campaign
+      post "/api/v1/accounts/#{account.id}/campaigns",
+           params: { campaign: { inbox_id: inbox.id, title: 'Promo', message: 'Hello', attachments: [file] } },
+           headers: administrator.create_new_auth_token
+    end
+
+    it 'stores the uploaded file with the campaign' do
+      create_campaign
+
+      expect(response).to have_http_status(:success)
+      expect(Campaign.last.attachments.map { |attachment| attachment.filename.to_s }).to eq(['avatar.png'])
+    end
+
+    it 'rejects the campaign when the file cannot be uploaded, instead of sending it without the file' do
+      allow(ActiveStorage::Blob).to receive(:create_and_upload!).and_raise(StandardError, 'storage unavailable')
+
+      expect { create_campaign }.not_to change(Campaign, :count)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(Campaigns::TriggerOneoffCampaignJob).not_to have_been_enqueued
+    end
+  end
+
+  describe 'creating a campaign with a requested status' do
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:channel) { create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false) }
+    let(:inbox) { create(:inbox, channel: channel, account: account) }
+
+    it 'rejects a campaign that claims to be sending already' do
+      expect do
+        post "/api/v1/accounts/#{account.id}/campaigns",
+             params: { inbox_id: inbox.id, title: 'Promo', message: 'Hello', campaign_status: 'processing' },
+             headers: administrator.create_new_auth_token, as: :json
+      end.not_to change(Campaign, :count)
+
+      expect(response).to have_http_status(:unprocessable_entity)
     end
   end
 

@@ -1,6 +1,12 @@
 class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
+  # processing is set by the sender alone, when a delivery run starts.
+  REQUESTABLE_STATUSES = %w[active paused completed].freeze
+  # A processing campaign is sending: it only takes a pause or a stop, which its next delivery step honours.
+  STATUSES_WHILE_PROCESSING = %w[paused completed].freeze
+
   before_action :campaign, except: [:index, :create, :audience_estimate]
   before_action :check_authorization
+  before_action :validate_requested_status, only: [:create, :update]
 
   def index
     @campaigns = Current.account.campaigns
@@ -10,24 +16,13 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def create
     @campaign = build_campaign
-    
-    if campaign_params[:attachments].present?
-      campaign_params[:attachments].each do |uploaded_file|
-        Rails.logger.info "[CAMPAIGN UPLOAD] Explicitly creating and uploading blob for #{uploaded_file.original_filename}..."
-        begin
-          blob = ActiveStorage::Blob.create_and_upload!(
-            io: uploaded_file.open,
-            filename: uploaded_file.original_filename,
-            content_type: uploaded_file.content_type
-          )
-          @campaign.attachments.attach(blob)
-          Rails.logger.info "[CAMPAIGN UPLOAD] ✅ Uploaded successfully: Blob ID #{blob.id}"
-        rescue => e
-          Rails.logger.error "[CAMPAIGN UPLOAD] ❌ FAILED to upload: #{e.class} - #{e.message}"
-        end
-      end
+    blobs = upload_attachments
+    if blobs.nil?
+      render json: { error: 'The attachment could not be uploaded' }, status: :unprocessable_entity
+      return
     end
 
+    @campaign.attachments.attach(blobs) if blobs.any?
     @campaign.save!
 
     Campaigns::TriggerOneoffCampaignJob.perform_later(@campaign) if @campaign.one_off? && @campaign.scheduled_at <= Time.now.utc
@@ -36,7 +31,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   def update
     @campaign.with_lock do
       # Paused exists only in this fork, and a paused campaign can still be resumed, stopped or edited.
-      if @campaign.one_off? && (@campaign.processing? || @campaign.completed?)
+      if @campaign.one_off? && update_blocked?
         render json: { error: 'The campaign has already started' }, status: :unprocessable_entity
       else
         # The audience keeps its agent, so an admin editing the campaign does not redirect it to their own leads.
@@ -81,6 +76,43 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def campaign
     @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])
+  end
+
+  def validate_requested_status
+    requested_status = campaign_params[:campaign_status]
+    return if requested_status.nil? || REQUESTABLE_STATUSES.include?(requested_status)
+
+    render json: { error: 'Invalid campaign status' }, status: :unprocessable_entity
+  end
+
+  def update_blocked?
+    return true if @campaign.completed?
+    return false unless @campaign.processing?
+
+    !pause_or_stop_while_sending?
+  end
+
+  # Only the WhatsApp sender rereads the campaign before each message; an SMS campaign sends in one pass,
+  # so a pause there would be reported and never honoured.
+  def pause_or_stop_while_sending?
+    Whatsapp::OneoffCampaignService::INBOX_TYPES.include?(@campaign.inbox.inbox_type) &&
+      campaign_params.keys == ['campaign_status'] &&
+      STATUSES_WHILE_PROCESSING.include?(campaign_params[:campaign_status])
+  end
+
+  # Uploads before the campaign is saved, so a failed upload rejects the request instead of sending the
+  # campaign without its file. Returns nil when an upload fails.
+  def upload_attachments
+    Array(campaign_params[:attachments]).map do |uploaded_file|
+      ActiveStorage::Blob.create_and_upload!(
+        io: uploaded_file.open,
+        filename: uploaded_file.original_filename,
+        content_type: uploaded_file.content_type
+      )
+    end
+  rescue StandardError => e
+    Rails.logger.error "[CAMPAIGN UPLOAD] Failed to upload an attachment: #{e.class} - #{e.message}"
+    nil
   end
 
   def build_campaign

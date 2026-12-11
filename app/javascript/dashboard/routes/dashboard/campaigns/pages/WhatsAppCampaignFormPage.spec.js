@@ -322,6 +322,30 @@ describe('WhatsAppCampaignFormPage', () => {
     wrapper.unmount();
   });
 
+  it.each([
+    [3, true],
+    [0, false],
+  ])(
+    'with %i recipients reached, locks the target: %s',
+    (reachedCount, locked) => {
+      Object.assign(mocks.getters['campaigns/getWhatsAppCampaigns'].value[0], {
+        campaign_status: 'paused',
+        conversations_count: reachedCount,
+      });
+      // The sections are slots of SectionCard, which shallowMount does not render.
+      const wrapper = shallowMount(WhatsAppCampaignFormPage, {
+        global: { stubs: { SectionCard: { template: '<div><slot /></div>' } } },
+      });
+
+      const targetOptions = wrapper.findAll('input[name="targetType"]');
+      expect(targetOptions).toHaveLength(2);
+      targetOptions.forEach(option =>
+        expect(option.element.disabled).toBe(locked)
+      );
+      wrapper.unmount();
+    }
+  );
+
   it('accepts an audience made only of CRM stages', () => {
     const wrapper = shallowMount(WhatsAppCampaignFormPage);
     wrapper.vm.state.audienceIds = [];

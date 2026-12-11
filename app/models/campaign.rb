@@ -42,6 +42,7 @@ class Campaign < ApplicationRecord
   validate :prevent_completed_campaign_from_update, on: :update
   validate :sender_must_belong_to_account
   validate :inbox_must_belong_to_account
+  validates_with CampaignTargetLockValidator, on: :update
 
   def message_or_attachment_present
     return if message.present? || attachments.attached?
@@ -158,8 +159,7 @@ class Campaign < ApplicationRecord
       conversations_count: conversations_count,
       total_contacts: total_contacts,
       cadence_interval: cadence_interval,
-      pause_after: pause_after,
-      processed_deliveries: processed_deliveries
+      pause_after: pause_after
     }
   end
 
@@ -180,10 +180,11 @@ class Campaign < ApplicationRecord
   def mark_processing!
     # Multiple scheduler jobs can pick the same campaign; lock before flipping status to avoid duplicate sends.
     # A paused campaign is resumed from where it stopped, so it is a valid starting state too.
+    # Every start opens a new delivery run, so the steps of an earlier run stop instead of sending alongside it.
     with_lock do
       next if completed? || processing? || scheduled_at > Time.current
 
-      update!(campaign_status: :processing, started_at: started_at || Time.current)
+      update!(campaign_status: :processing, started_at: started_at || Time.current, delivery_run_id: SecureRandom.uuid)
     end
   end
 
@@ -206,7 +207,7 @@ class Campaign < ApplicationRecord
     when 'Sms'
       Sms::OneoffSmsCampaignService.new(campaign: self).perform
     when 'Whatsapp', 'API'
-      Whatsapp::OneoffCampaignService.new(campaign: self).perform
+      Campaigns::SendWhatsappCampaignJob.perform_later(self, delivery_run_id)
     end
   end
 

@@ -24,8 +24,8 @@ describe Campaigns::RecipientSyncService do
   end
 
   def send_campaign
-    perform_enqueued_jobs(only: Campaigns::SyncRecipientJob) do
-      Whatsapp::OneoffCampaignService.new(campaign: campaign).perform
+    perform_enqueued_jobs(only: [Campaigns::SendWhatsappCampaignJob, Campaigns::SyncRecipientJob]) do
+      campaign.trigger!
     end
   end
 

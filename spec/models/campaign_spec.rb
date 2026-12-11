@@ -45,6 +45,58 @@ RSpec.describe Campaign do
     end
   end
 
+  describe '#push_event_data' do
+    let(:account) { create(:account) }
+    let(:whatsapp_channel) do
+      create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+    end
+    let(:campaign) { create(:campaign, account: account, inbox: whatsapp_channel.inbox, processed_deliveries: [11, 12, 13]) }
+
+    # It is broadcast to every agent after each delivery, so it carries the count and not the growing id list.
+    it 'reports the delivery progress as a count' do
+      event_data = campaign.push_event_data
+
+      expect(event_data[:conversations_count]).to eq(3)
+      expect(event_data).not_to have_key(:processed_deliveries)
+    end
+  end
+
+  describe 'audience target' do
+    let(:account) { create(:account) }
+    let(:whatsapp_channel) do
+      create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+    end
+    let(:label) { create(:label, account: account) }
+    let(:other_label) { create(:label, account: account) }
+    let(:campaign) do
+      create(:campaign, account: account, inbox: whatsapp_channel.inbox, campaign_status: :paused,
+                        audience: [{ 'type' => 'Target', 'value' => 'contacts' }, { 'type' => 'Label', 'id' => label.id }])
+    end
+
+    it 'keeps the target once the campaign reached someone, since the reached ids are of that target' do
+      campaign.update!(processed_deliveries: [11])
+
+      campaign.audience = [{ 'type' => 'Target', 'value' => 'conversations' }, { 'type' => 'Label', 'id' => label.id }]
+
+      expect(campaign).not_to be_valid
+      expect(campaign.errors[:audience]).to be_present
+    end
+
+    it 'lets the labels change under the same target after the campaign reached someone' do
+      campaign.update!(processed_deliveries: [11])
+
+      campaign.audience = [{ 'type' => 'Target', 'value' => 'contacts' }, { 'type' => 'Label', 'id' => other_label.id }]
+
+      expect(campaign).to be_valid
+    end
+
+    it 'lets the target change before the campaign reached anyone' do
+      campaign.audience = [{ 'type' => 'Target', 'value' => 'conversations' }, { 'type' => 'Label', 'id' => label.id }]
+
+      expect(campaign).to be_valid
+    end
+  end
+
   describe '.before_create' do
     let(:account) { create(:account) }
     let(:website_channel) { create(:channel_widget, account: account) }
@@ -199,6 +251,36 @@ RSpec.describe Campaign do
         expect(sms_service).to receive(:perform)
         campaign.save!
         campaign.trigger!
+      end
+    end
+
+    context 'when WhatsApp campaign is triggered' do
+      let(:account) { create(:account) }
+      let(:whatsapp_channel) do
+        create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+      end
+      let(:campaign) { create(:campaign, account: account, inbox: whatsapp_channel.inbox) }
+
+      before do
+        account.enable_features!(:campaigns)
+        campaign.reload
+      end
+
+      it 'opens a delivery run and enqueues its first step' do
+        campaign.trigger!
+
+        campaign.reload
+        expect(campaign).to be_processing
+        expect(campaign.delivery_run_id).to be_present
+        expect(Campaigns::SendWhatsappCampaignJob).to have_been_enqueued.with(campaign, campaign.delivery_run_id)
+      end
+
+      it 'opens a new delivery run when a paused campaign is resumed' do
+        campaign.update!(campaign_status: :paused, delivery_run_id: 'previous-run')
+
+        campaign.trigger!
+
+        expect(campaign.reload.delivery_run_id).not_to eq('previous-run')
       end
     end
 
