@@ -8,7 +8,6 @@ class Campaigns::RestartStalledDeliveriesJob < ApplicationJob
   # How long past its cadence a campaign may go without reaching a recipient: room for a slow send and
   # a busy queue. A false alarm only opens a new run, which replaces the old one without double sends.
   STALL_MARGIN = 10.minutes
-  STEPPED_INBOX_TYPES = %w[Whatsapp API].freeze
 
   def perform
     Campaign.processing.where(updated_at: ...STALL_MARGIN.ago).includes(:inbox).find_each do |campaign|
@@ -19,7 +18,7 @@ class Campaigns::RestartStalledDeliveriesJob < ApplicationJob
   private
 
   def stalled?(campaign)
-    STEPPED_INBOX_TYPES.include?(campaign.inbox.inbox_type) &&
+    Whatsapp::OneoffCampaignService::INBOX_TYPES.include?(campaign.inbox.inbox_type) &&
       campaign.account.feature_enabled?(:campaigns) &&
       campaign.updated_at < (campaign.cadence_interval.seconds + STALL_MARGIN).ago
   end

@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMessageFormatter } from 'shared/composables/useMessageFormatter';
-import { getInboxIconByType } from 'dashboard/helper/inbox';
+import { getInboxIconByType, INBOX_TYPES } from 'dashboard/helper/inbox';
 import { useStore } from 'dashboard/composables/store';
 import { useAlert } from 'dashboard/composables';
 
@@ -137,8 +137,14 @@ const inboxIcon = computed(() => {
   return getInboxIconByType(type, medium, 'fill', voiceEnabled, provider);
 });
 
-// A sending campaign can be paused or stopped: the server holds its next message.
-const canPause = computed(() => props.status === STATUS_PROCESSING);
+// WhatsApp and API campaigns reread their status before each message, so the server holds the next one.
+// An SMS campaign sends in one pass and cannot be paused or stopped while it sends.
+const STEPPED_CHANNEL_TYPES = [INBOX_TYPES.WHATSAPP, INBOX_TYPES.API];
+const canPause = computed(
+  () =>
+    props.status === STATUS_PROCESSING &&
+    STEPPED_CHANNEL_TYPES.includes(props.inbox?.channel_type)
+);
 const canResume = computed(() => props.status === STATUS_PAUSED);
 const canStop = computed(() => canPause.value || canResume.value);
 

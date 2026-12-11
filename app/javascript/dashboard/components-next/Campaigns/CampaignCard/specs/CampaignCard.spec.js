@@ -14,17 +14,19 @@ vi.mock('shared/composables/useMessageFormatter', () => ({
   useMessageFormatter: () => ({ formatMessage: message => message }),
 }));
 
-const mountCard = status =>
+const WHATSAPP_INBOX = {
+  name: 'Lite',
+  channel_type: 'Channel::Whatsapp',
+  provider: 'evolution_go',
+};
+
+const mountCard = (status, inbox = WHATSAPP_INBOX) =>
   shallowMount(CampaignCard, {
     props: {
       campaignId: CAMPAIGN_ID,
       title: 'Promo',
       status,
-      inbox: {
-        name: 'Lite',
-        channel_type: 'Channel::Whatsapp',
-        provider: 'evolution_go',
-      },
+      inbox,
     },
     global: {
       directives: { 'dompurify-html': {} },
@@ -59,6 +61,12 @@ describe('CampaignCard status actions', () => {
     ['completed', []],
   ])('status=%s offers %j', (status, actions) => {
     expect(statusActions(mountCard(status))).toEqual(actions);
+  });
+
+  it('offers nothing while an SMS campaign is sending, since it sends in one pass', () => {
+    const smsInbox = { name: 'SMS', channel_type: 'Channel::TwilioSms' };
+
+    expect(statusActions(mountCard('processing', smsInbox))).toEqual([]);
   });
 
   it('pauses a campaign while it is sending', async () => {

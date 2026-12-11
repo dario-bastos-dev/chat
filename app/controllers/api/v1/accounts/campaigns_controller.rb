@@ -89,7 +89,15 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
     return true if @campaign.completed?
     return false unless @campaign.processing?
 
-    !(campaign_params.keys == ['campaign_status'] && STATUSES_WHILE_PROCESSING.include?(campaign_params[:campaign_status]))
+    !pause_or_stop_while_sending?
+  end
+
+  # Only the WhatsApp sender rereads the campaign before each message; an SMS campaign sends in one pass,
+  # so a pause there would be reported and never honoured.
+  def pause_or_stop_while_sending?
+    Whatsapp::OneoffCampaignService::INBOX_TYPES.include?(@campaign.inbox.inbox_type) &&
+      campaign_params.keys == ['campaign_status'] &&
+      STATUSES_WHILE_PROCESSING.include?(campaign_params[:campaign_status])
   end
 
   # Uploads before the campaign is saved, so a failed upload rejects the request instead of sending the

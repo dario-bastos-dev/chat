@@ -1,4 +1,7 @@
 class Whatsapp::OneoffCampaignService
+  # Campaigns of these inboxes are sent here, one step per recipient, rereading the campaign before each one.
+  INBOX_TYPES = %w[Whatsapp API].freeze
+
   pattr_initialize [:campaign!]
 
   # Sends the campaign to one recipient and schedules the next one after the cadence, so no worker sleeps
@@ -29,7 +32,7 @@ class Whatsapp::OneoffCampaignService
   end
 
   def one_off_campaign?
-    ['Whatsapp', 'API'].include?(campaign.inbox.inbox_type) && campaign.one_off?
+    INBOX_TYPES.include?(campaign.inbox.inbox_type) && campaign.one_off?
   end
 
   def validate_provider!

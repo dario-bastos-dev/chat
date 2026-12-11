@@ -298,6 +298,18 @@ RSpec.describe 'Campaigns API', type: :request do
         end
       end
 
+      context 'when the campaign is an SMS one' do
+        let(:inbox) { create(:inbox, account: account, channel: create(:channel_twilio_sms, account: account)) }
+
+        it 'rejects a pause, since the SMS sender does not reread the campaign while sending' do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: 'paused' }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(campaign.reload).to be_processing
+        end
+      end
+
       it 'rejects a pause that also edits the campaign' do
         original_title = campaign.title
         patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
