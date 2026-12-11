@@ -390,7 +390,8 @@
           "TARGET_TYPE": {
             "LABEL": "Send to:",
             "CONTACTS": "Contacts",
-            "CONVERSATIONS": "Conversations"
+            "CONVERSATIONS": "Conversations",
+            "LOCKED": "The target cannot change after the campaign has started sending: whoever was already reached would get it again."
           },
           "CADENCE_INTERVAL": {
             "LABEL": "Interval between sends (seconds)",

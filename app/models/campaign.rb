@@ -42,6 +42,7 @@ class Campaign < ApplicationRecord
   validate :prevent_completed_campaign_from_update, on: :update
   validate :sender_must_belong_to_account
   validate :inbox_must_belong_to_account
+  validates_with CampaignTargetLockValidator, on: :update
 
   def message_or_attachment_present
     return if message.present? || attachments.attached?

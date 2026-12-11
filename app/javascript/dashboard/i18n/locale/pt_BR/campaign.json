@@ -390,7 +390,8 @@
           "TARGET_TYPE": {
             "LABEL": "Enviar para:",
             "CONTACTS": "Contatos",
-            "CONVERSATIONS": "Conversas"
+            "CONVERSATIONS": "Conversas",
+            "LOCKED": "O destino não pode mudar depois que a campanha começou a enviar: quem já recebeu receberia de novo."
           },
           "CADENCE_INTERVAL": {
             "LABEL": "Intervalo entre disparos (segundos)",

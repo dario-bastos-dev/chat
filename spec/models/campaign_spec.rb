@@ -61,6 +61,42 @@ RSpec.describe Campaign do
     end
   end
 
+  describe 'audience target' do
+    let(:account) { create(:account) }
+    let(:whatsapp_channel) do
+      create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+    end
+    let(:label) { create(:label, account: account) }
+    let(:other_label) { create(:label, account: account) }
+    let(:campaign) do
+      create(:campaign, account: account, inbox: whatsapp_channel.inbox, campaign_status: :paused,
+                        audience: [{ 'type' => 'Target', 'value' => 'contacts' }, { 'type' => 'Label', 'id' => label.id }])
+    end
+
+    it 'keeps the target once the campaign reached someone, since the reached ids are of that target' do
+      campaign.update!(processed_deliveries: [11])
+
+      campaign.audience = [{ 'type' => 'Target', 'value' => 'conversations' }, { 'type' => 'Label', 'id' => label.id }]
+
+      expect(campaign).not_to be_valid
+      expect(campaign.errors[:audience]).to be_present
+    end
+
+    it 'lets the labels change under the same target after the campaign reached someone' do
+      campaign.update!(processed_deliveries: [11])
+
+      campaign.audience = [{ 'type' => 'Target', 'value' => 'contacts' }, { 'type' => 'Label', 'id' => other_label.id }]
+
+      expect(campaign).to be_valid
+    end
+
+    it 'lets the target change before the campaign reached anyone' do
+      campaign.audience = [{ 'type' => 'Target', 'value' => 'conversations' }, { 'type' => 'Label', 'id' => label.id }]
+
+      expect(campaign).to be_valid
+    end
+  end
+
   describe '.before_create' do
     let(:account) { create(:account) }
     let(:website_channel) { create(:channel_widget, account: account) }
