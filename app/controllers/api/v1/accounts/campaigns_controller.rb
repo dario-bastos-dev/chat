@@ -1,9 +1,10 @@
 class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
-  before_action :campaign, except: [:index, :create, :audience_estimate]
+  # Access comes first, so someone without it is told so instead of not finding the campaign.
   before_action :check_authorization
+  before_action :campaign, except: [:index, :create, :audience_estimate]
 
   def index
-    @campaigns = Current.account.campaigns
+    @campaigns = policy_scope(Current.account.campaigns)
   end
 
   def show; end
@@ -80,7 +81,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   end
 
   def campaign
-    @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])
+    @campaign ||= policy_scope(Current.account.campaigns).find_by!(display_id: params[:id])
   end
 
   def build_campaign

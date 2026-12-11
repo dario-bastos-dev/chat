@@ -1,8 +1,8 @@
 class Api::V1::Accounts::Campaigns::AnalyticsController < Api::V1::Accounts::BaseController
   RESULTS_PER_PAGE = 25
 
-  before_action :campaign
   before_action :authorize_campaign
+  before_action :campaign
   before_action :ensure_whatsapp_campaign_analytics_enabled!
 
   def metrics
@@ -25,7 +25,7 @@ class Api::V1::Accounts::Campaigns::AnalyticsController < Api::V1::Accounts::Bas
   private
 
   def campaign
-    @campaign ||= Current.account.campaigns.find_by!(display_id: params[:campaign_id])
+    @campaign ||= policy_scope(Current.account.campaigns).find_by!(display_id: params[:campaign_id])
   end
 
   def ensure_whatsapp_campaign_analytics_enabled!
@@ -36,8 +36,9 @@ class Api::V1::Accounts::Campaigns::AnalyticsController < Api::V1::Accounts::Bas
     raise Pundit::NotAuthorizedError
   end
 
+  # Access comes first, so someone without it is told so instead of not finding the campaign.
   def authorize_campaign
-    authorize @campaign, :show?
+    authorize Campaign, :show?
   end
 
   def delivery_metrics

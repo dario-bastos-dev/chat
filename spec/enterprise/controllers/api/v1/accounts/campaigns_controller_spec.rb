@@ -6,6 +6,9 @@ RSpec.describe 'Enterprise Campaigns API', type: :request do
   let(:campaign_role) { create(:custom_role, account: account, permissions: ['campaign_manage']) }
   let(:campaign_agent) { create(:user) }
   let(:report_agent) { create(:user) }
+  let(:administrator) { create(:user, account: account, role: :administrator) }
+  let(:colleague) { create(:user, account: account, role: :agent) }
+  let(:website_rules) { { url: 'https://test.com' } }
 
   before do
     create(:account_user, user: campaign_agent, account: account, role: :agent, custom_role: campaign_role)
@@ -14,15 +17,27 @@ RSpec.describe 'Enterprise Campaigns API', type: :request do
   end
 
   describe 'GET /api/v1/accounts/{account.id}/campaigns' do
-    let!(:campaign) { create(:campaign, account: account, inbox: inbox, trigger_rules: { url: 'https://test.com' }) }
+    let!(:campaign) { create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, trigger_rules: website_rules) }
+    let!(:colleague_campaign) { create(:campaign, account: account, inbox: inbox, created_by: colleague, trigger_rules: website_rules) }
+    let!(:ownerless_campaign) { create(:campaign, account: account, inbox: inbox, trigger_rules: website_rules) }
 
-    it 'returns the campaigns to an agent whose custom role has campaign_manage' do
+    it 'returns only the campaigns that an agent with campaign_manage created' do
       get "/api/v1/accounts/#{account.id}/campaigns",
           headers: campaign_agent.create_new_auth_token,
           as: :json
 
       expect(response).to have_http_status(:success)
       expect(response.parsed_body.pluck('id')).to eq([campaign.display_id])
+    end
+
+    it 'returns every campaign to an administrator, including those without a known creator' do
+      get "/api/v1/accounts/#{account.id}/campaigns",
+          headers: administrator.create_new_auth_token,
+          as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(response.parsed_body.pluck('id'))
+        .to contain_exactly(campaign.display_id, colleague_campaign.display_id, ownerless_campaign.display_id)
     end
 
     it 'returns unauthorized to an agent whose custom role lacks campaign_manage' do
@@ -58,7 +73,7 @@ RSpec.describe 'Enterprise Campaigns API', type: :request do
   end
 
   describe 'DELETE /api/v1/accounts/{account.id}/campaigns/:id' do
-    let!(:campaign) { create(:campaign, account: account, inbox: inbox, trigger_rules: { url: 'https://test.com' }) }
+    let!(:campaign) { create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, trigger_rules: website_rules) }
 
     it 'deletes the campaign for an agent whose custom role has campaign_manage' do
       delete "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
@@ -70,13 +85,46 @@ RSpec.describe 'Enterprise Campaigns API', type: :request do
     end
   end
 
+  describe 'a campaign created by someone else' do
+    let!(:colleague_campaign) do
+      create(:campaign, account: account, inbox: inbox, created_by: colleague, title: 'Colleague', trigger_rules: website_rules)
+    end
+    let(:campaign_path) { "/api/v1/accounts/#{account.id}/campaigns/#{colleague_campaign.display_id}" }
+
+    it 'is not found when an agent with campaign_manage opens it' do
+      get campaign_path, headers: campaign_agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:not_found)
+    end
+
+    it 'is not changed by an agent with campaign_manage' do
+      patch campaign_path, params: { title: 'Taken over' }, headers: campaign_agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:not_found)
+      expect(colleague_campaign.reload.title).to eq('Colleague')
+    end
+
+    it 'is not deleted by an agent with campaign_manage' do
+      delete campaign_path, headers: campaign_agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:not_found)
+      expect(account.campaigns.exists?(colleague_campaign.id)).to be(true)
+    end
+
+    it 'is still managed by an administrator' do
+      patch campaign_path, params: { title: 'Reviewed' }, headers: administrator.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(colleague_campaign.reload.title).to eq('Reviewed')
+    end
+  end
+
   describe 'limiting the audience to the leads of one agent' do
     let(:inbox) { create(:channel_sms, account: account).inbox }
-    let(:administrator) { create(:user, account: account, role: :administrator) }
     let(:label) { create(:label, account: account) }
     let(:label_entry) { { 'type' => 'Label', 'id' => label.id } }
     let(:campaign) do
-      create(:campaign, account: account, inbox: inbox, scheduled_at: 1.day.from_now, audience: audience)
+      create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, scheduled_at: 1.day.from_now, audience: audience)
     end
     let(:audience) { [label_entry] }
 
