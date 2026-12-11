@@ -57,6 +57,18 @@ describe Whatsapp::MessageStatusEvolutionGoService do
     end
   end
 
+  describe "'Delivered' receipt for a greeting" do
+    let(:state) { 'Delivered' }
+    let(:is_from_me) { true }
+    let!(:message) { create(:message, conversation: conversation, message_type: :template, status: :sent, source_id: 'wamid-out-3') }
+
+    it 'marks the greeting as delivered like any other reply' do
+      service.perform
+
+      expect(message.reload.status).to eq('delivered')
+    end
+  end
+
   describe "'Read' receipt for the contact's own message (agent read it on their phone)" do
     let(:state) { 'Read' }
     let(:is_from_me) { false }

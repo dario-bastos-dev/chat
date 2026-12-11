@@ -126,7 +126,8 @@ class Whatsapp::MessageStatusEvolutionGoService
   end
 
   def update_messages_status(new_status, from_statuses)
-    messages = find_messages.where(status: from_statuses, message_type: :outgoing)
+    # Greetings and other automated replies are stored as templates but go out the same way.
+    messages = find_messages.where(status: from_statuses, message_type: %i[outgoing template])
     count = messages.count
 
     messages.find_each do |message|
