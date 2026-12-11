@@ -593,6 +593,20 @@ describe Whatsapp::Providers::EvolutionGoService do
       expect(WebMock).to(have_requested(:post, 'https://evogo.test/send/media').with { |req| JSON.parse(req.body)['id'] == source_id })
     end
 
+    it 'keeps warning the agent when a later attachment fails for another reason' do
+      2.times do |i|
+        message.attachments.create!(account_id: channel.account_id, file_type: :image,
+                                    file: { io: StringIO.new(i.to_s), filename: "#{i}.png", content_type: 'image/png' })
+      end
+      stub_request(:post, 'https://evogo.test/send/media')
+        .to_raise(Net::ReadTimeout).then
+        .to_return(status: 500, body: { message: 'could not fetch the media' }.to_json, headers: { 'Content-Type' => 'application/json' })
+
+      service.send_message('5511988887777', message.reload)
+
+      expect(message.reload.external_error).to eq(I18n.t('errors.whatsapp.evolution_go.send_timeout'))
+    end
+
     it 'releases the claimed id when the connection never opened, since nothing was sent' do
       stub_request(:post, 'https://evogo.test/send/text').to_raise(Net::OpenTimeout)
 

@@ -785,7 +785,8 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   # minutes later. Reporting that as a plain failure got messages resent and delivered twice.
   def record_send_error(response, message_id)
     unless response.read_timeout?
-      @send_error = response.message
+      # A part still waiting on Evolution GO may arrive, which the agent needs to know before resending.
+      @send_error = response.message if @unanswered_id.blank?
       return
     end
 
