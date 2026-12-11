@@ -34,6 +34,11 @@ describe Whatsapp::OneoffCampaignService do
     allow_any_instance_of(described_class).to receive(:channel).and_return(whatsapp_channel) # rubocop:disable RSpec/AnyInstance
   end
 
+  # Starts the campaign the way the scheduler does and runs every delivery step it schedules.
+  def deliver(campaign_to_send)
+    perform_enqueued_jobs { campaign_to_send.trigger! }
+  end
+
   describe '#perform' do
     before do
       # Enable WhatsApp campaigns feature flag for all tests
@@ -44,45 +49,37 @@ describe Whatsapp::OneoffCampaignService do
     end
 
     context 'when campaign validation fails' do
-      it 'raises error if campaign is completed' do
-        campaign.completed!
-
-        expect { described_class.new(campaign: campaign).perform }.to raise_error 'Completed Campaign'
-      end
-
       it 'raises error when campaign is not a WhatsApp campaign' do
         sms_channel = create(:channel_sms, account: account)
         sms_inbox = create(:inbox, channel: sms_channel, account: account)
         invalid_campaign = create(:campaign, inbox: sms_inbox, account: account)
 
-        expect { described_class.new(campaign: invalid_campaign).perform }
+        expect { described_class.new(campaign: invalid_campaign).perform(delivery_run_id: 'run-1') }
           .to raise_error "Invalid campaign #{invalid_campaign.id}"
       end
 
       it 'raises error when campaign is not oneoff' do
         allow(campaign).to receive(:one_off?).and_return(false)
 
-        expect { described_class.new(campaign: campaign).perform }.to raise_error "Invalid campaign #{campaign.id}"
+        expect { described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1') }.to raise_error "Invalid campaign #{campaign.id}"
       end
 
       it 'raises error when channel provider is not whatsapp_cloud' do
         whatsapp_channel.update!(provider: 'default')
 
-        expect { described_class.new(campaign: campaign).perform }.to raise_error 'WhatsApp Cloud provider required'
+        expect { described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1') }.to raise_error 'WhatsApp Cloud provider required'
       end
 
       it 'raises error when WhatsApp campaigns feature is not enabled' do
         account.disable_features!(:campaigns)
 
-        expect { described_class.new(campaign: campaign).perform }.to raise_error 'WhatsApp campaigns feature not enabled'
+        expect { described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1') }.to raise_error 'WhatsApp campaigns feature not enabled'
       end
     end
 
     context 'when campaign is valid' do
       it 'marks campaign as completed' do
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
 
         expect(campaign.reload.completed?).to be true
       end
@@ -95,9 +92,7 @@ describe Whatsapp::OneoffCampaignService do
           expect(campaign.reload.completed?).to be false
         end
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
 
         expect(campaign.reload.completed?).to be true
       end
@@ -113,7 +108,7 @@ describe Whatsapp::OneoffCampaignService do
           original.call(event_name, timestamp, data, *rest)
         end
 
-        described_class.new(campaign: campaign).perform
+        deliver(campaign)
 
         expect(broadcasted_progress).to include([contact.id])
       end
@@ -127,9 +122,7 @@ describe Whatsapp::OneoffCampaignService do
 
         expect(whatsapp_channel).to receive(:send_template).exactly(3).times
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'stays paused when pause_after is reached before the audience ends' do
@@ -137,7 +130,7 @@ describe Whatsapp::OneoffCampaignService do
         campaign.update!(pause_after: 1)
         allow(whatsapp_channel).to receive(:send_template)
 
-        described_class.new(campaign: campaign.reload).perform
+        deliver(campaign)
 
         expect(campaign.reload).to be_paused
         expect(campaign.processed_deliveries.size).to eq(1)
@@ -155,7 +148,7 @@ describe Whatsapp::OneoffCampaignService do
 
         expect(whatsapp_channel).to receive(:send_template).once.with(in_proposal.phone_number, anything, anything)
 
-        described_class.new(campaign: campaign.reload).perform
+        deliver(campaign)
 
         expect(campaign.reload.processed_deliveries).to eq([in_proposal.id])
       end
@@ -166,9 +159,7 @@ describe Whatsapp::OneoffCampaignService do
 
         expect(whatsapp_channel).not_to receive(:send_template)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'sends to the contact BSUID when the contact has no phone number and exactly one WhatsApp identity' do
@@ -186,9 +177,7 @@ describe Whatsapp::OneoffCampaignService do
           nil
         )
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'does not send when the contact has parent and regular BSUID aliases' do
@@ -199,9 +188,7 @@ describe Whatsapp::OneoffCampaignService do
 
         expect(whatsapp_channel).not_to receive(:send_template)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'does not infer lifecycle rotation from conversation presence alone' do
@@ -213,9 +200,7 @@ describe Whatsapp::OneoffCampaignService do
 
         expect(whatsapp_channel).not_to receive(:send_template)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'does not send when a phone-less contact has multiple WhatsApp identities in the campaign inbox' do
@@ -227,9 +212,7 @@ describe Whatsapp::OneoffCampaignService do
         allow(Rails.logger).to receive(:info)
         expect(whatsapp_channel).not_to receive(:send_template)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'does not submit authentication templates for BSUID-only contacts' do
@@ -249,9 +232,7 @@ describe Whatsapp::OneoffCampaignService do
         allow(Rails.logger).to receive(:info)
         expect(whatsapp_channel).not_to receive(:send_template)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'uses template processor service to process templates' do
@@ -262,9 +243,7 @@ describe Whatsapp::OneoffCampaignService do
           .with(channel: whatsapp_channel, template_params: template_params)
           .and_call_original
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'sends template message with correct parameters' do
@@ -290,9 +269,7 @@ describe Whatsapp::OneoffCampaignService do
           nil
         )
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
 
       it 'processes liquid variables in template parameters' do
@@ -335,9 +312,7 @@ describe Whatsapp::OneoffCampaignService do
           nil
         )
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign_with_liquid).perform
-        end
+        deliver(campaign_with_liquid)
       end
 
       it 'skips contacts when liquid variables resolve to blank values' do
@@ -361,9 +336,74 @@ describe Whatsapp::OneoffCampaignService do
         expect(Rails.logger).to receive(:info).with("Skipping contact #{contact.name} - liquid variables resolved to blank values")
         allow(Rails.logger).to receive(:info)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign_with_blank_liquid).perform
+        deliver(campaign_with_blank_liquid)
+      end
+    end
+
+    context 'when a single delivery step runs' do
+      let!(:first_contact) { create(:contact, :with_phone_number, account: account) }
+      let!(:second_contact) { create(:contact, :with_phone_number, account: account) }
+
+      before do
+        [first_contact, second_contact].each { |contact| contact.update_labels([label1.title]) }
+        allow(whatsapp_channel).to receive(:send_template).and_return('message_id_123')
+        campaign.update!(campaign_status: :processing, delivery_run_id: 'run-1', cadence_interval: 30)
+      end
+
+      it 'sends to one recipient and schedules the next one after the cadence instead of sleeping' do
+        freeze_time do
+          described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1')
+
+          expect(Campaigns::SendWhatsappCampaignJob).to have_been_enqueued.with(campaign, 'run-1', 1).at(30.seconds.from_now)
         end
+        expect(whatsapp_channel).to have_received(:send_template).once.with(first_contact.phone_number, anything, anything)
+        expect(campaign.reload.processed_deliveries).to eq([first_contact.id])
+      end
+
+      it 'completes the campaign as soon as its last recipient is sent' do
+        campaign.update!(processed_deliveries: [first_contact.id])
+
+        described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1', sent_count: 1)
+
+        expect(campaign.reload).to be_completed
+        expect(Campaigns::SendWhatsappCampaignJob).not_to have_been_enqueued
+      end
+
+      it 'sends nothing once the campaign was paused' do
+        campaign.paused!
+
+        described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1')
+
+        expect(whatsapp_channel).not_to have_received(:send_template)
+        expect(Campaigns::SendWhatsappCampaignJob).not_to have_been_enqueued
+        expect(campaign.reload).to be_paused
+      end
+
+      it 'sends nothing once the campaign was stopped' do
+        campaign.completed!
+
+        described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1')
+
+        expect(whatsapp_channel).not_to have_received(:send_template)
+        expect(Campaigns::SendWhatsappCampaignJob).not_to have_been_enqueued
+      end
+
+      it 'sends nothing from a run that a resume has replaced' do
+        campaign.update!(delivery_run_id: 'run-2')
+
+        described_class.new(campaign: campaign).perform(delivery_run_id: 'run-1')
+
+        expect(whatsapp_channel).not_to have_received(:send_template)
+        expect(campaign.reload.processed_deliveries).to be_empty
+      end
+
+      it 'sends nothing once the campaign was deleted' do
+        Campaigns::SendWhatsappCampaignJob.perform_later(campaign, 'run-1')
+        campaign.destroy!
+
+        perform_enqueued_jobs(only: Campaigns::SendWhatsappCampaignJob)
+
+        expect(whatsapp_channel).not_to have_received(:send_template)
       end
     end
 
@@ -392,7 +432,7 @@ describe Whatsapp::OneoffCampaignService do
       before { group_conversation.update_labels([label1.title]) }
 
       it 'does not deliver the campaign into the group' do
-        expect { described_class.new(campaign: group_campaign).perform }.not_to change(Message, :count)
+        expect { deliver(group_campaign) }.not_to change(Message, :count)
       end
     end
 
@@ -407,9 +447,7 @@ describe Whatsapp::OneoffCampaignService do
           .with("Skipping contact #{contact.name} - no template_params found for WhatsApp campaign")
         expect(whatsapp_channel).not_to receive(:send_template)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
       end
     end
 
@@ -429,9 +467,7 @@ describe Whatsapp::OneoffCampaignService do
           .with("Failed to send WhatsApp template message to #{contact_error.phone_number}: #{error_message}")
         expect(Rails.logger).to receive(:error).with(/Backtrace:/)
 
-        perform_enqueued_jobs do
-          described_class.new(campaign: campaign).perform
-        end
+        deliver(campaign)
         expect(campaign.reload.completed?).to be true
       end
     end

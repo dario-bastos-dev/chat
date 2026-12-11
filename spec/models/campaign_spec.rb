@@ -202,6 +202,36 @@ RSpec.describe Campaign do
       end
     end
 
+    context 'when WhatsApp campaign is triggered' do
+      let(:account) { create(:account) }
+      let(:whatsapp_channel) do
+        create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+      end
+      let(:campaign) { create(:campaign, account: account, inbox: whatsapp_channel.inbox) }
+
+      before do
+        account.enable_features!(:campaigns)
+        campaign.reload
+      end
+
+      it 'opens a delivery run and enqueues its first step' do
+        campaign.trigger!
+
+        campaign.reload
+        expect(campaign).to be_processing
+        expect(campaign.delivery_run_id).to be_present
+        expect(Campaigns::SendWhatsappCampaignJob).to have_been_enqueued.with(campaign, campaign.delivery_run_id)
+      end
+
+      it 'opens a new delivery run when a paused campaign is resumed' do
+        campaign.update!(campaign_status: :paused, delivery_run_id: 'previous-run')
+
+        campaign.trigger!
+
+        expect(campaign.reload.delivery_run_id).not_to eq('previous-run')
+      end
+    end
+
     context 'when WhatsApp campaign feature is disabled' do
       let(:account) { create(:account) }
       let(:whatsapp_channel) do

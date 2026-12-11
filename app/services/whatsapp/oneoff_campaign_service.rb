@@ -1,11 +1,22 @@
 class Whatsapp::OneoffCampaignService
   pattr_initialize [:campaign!]
 
-  # process_audience sets the final status itself: completed, or paused when pause_after is reached.
-  def perform
+  # Sends the campaign to one recipient and schedules the next one after the cadence, so no worker sleeps
+  # between messages and a pause, a stop or a deletion takes effect before the next message. Each start or
+  # resume opens a new delivery run (Campaign#mark_processing!); a step of an earlier run stops here.
+  def perform(delivery_run_id:, sent_count: 0)
     validate_campaign!
-    campaign.processing!
-    process_audience
+    recipient = claim_next_recipient(delivery_run_id)
+    return if recipient.blank?
+
+    deliver_to(recipient)
+    # update_columns skips the callback that broadcasts campaign.updated, so the card's counter would freeze
+    Dispatcher.dispatch(Events::Types::CAMPAIGN_UPDATED, Time.zone.now, campaign: campaign)
+
+    next_sent_count = sent_count + 1
+    return unless continue_after_delivery?(delivery_run_id, next_sent_count)
+
+    schedule_next_step(delivery_run_id, next_sent_count)
   end
 
   private
@@ -21,10 +32,6 @@ class Whatsapp::OneoffCampaignService
     ['Whatsapp', 'API'].include?(campaign.inbox.inbox_type) && campaign.one_off?
   end
 
-  def validate_campaign_status!
-    raise 'Completed Campaign' if campaign.completed?
-  end
-
   def validate_provider!
     return if campaign.inbox.inbox_type == 'API'
 
@@ -37,7 +44,6 @@ class Whatsapp::OneoffCampaignService
 
   def validate_campaign!
     validate_campaign_type!
-    validate_campaign_status!
     # validate_provider! # Relaxing this as we want to support other providers/inboxes
     validate_feature_flag!
   end
@@ -61,65 +67,77 @@ class Whatsapp::OneoffCampaignService
     send_whatsapp_template_message(to: contact.phone_number, contact: contact)
   end
 
-  def process_audience
-    audience = Campaigns::AudienceResolver.for_campaign(campaign)
-    already_processed = campaign.processed_deliveries || []
-    sent_count = 0
+  # The lock reloads the campaign, so a pause, a stop or an edit saved since the last step applies here.
+  def claim_next_recipient(delivery_run_id)
+    campaign.with_lock do
+      next unless current_run?(delivery_run_id)
 
-    if audience.target_conversations?
-      # A campaign speaks to one person, and a group jid is a usable address, so groups are kept
-      # out of the audience entirely: leaving them in the scope would also count them as sent.
-      # The contact branch below needs no equivalent, since a group carries no phone number.
-      scope = audience.conversations.where.not(contact_id: campaign.account.contacts.whatsapp_groups)
-      scope.find_each do |conversation|
-        next if already_processed.include?(conversation.id)
-        next unless conversation.reload.open?
-
-        process_conversation(conversation)
-        already_processed << conversation.id
-        campaign.update_column(:processed_deliveries, already_processed)
-        # update_column skips the callback that broadcasts campaign.updated, so the card's counter would freeze
-        Dispatcher.dispatch(Events::Types::CAMPAIGN_UPDATED, Time.zone.now, campaign: campaign)
-        sent_count += 1
-
-        remaining_count = already_processed.empty? ? scope.count : scope.where.not(id: already_processed).count
-        if remaining_count.zero?
-          break
-        elsif campaign.pause_after.present? && sent_count >= campaign.pause_after
-          campaign.update!(campaign_status: :paused)
-          Rails.logger.info "[CAMPAIGN #{campaign.id}] Paused after #{sent_count} deliveries"
-          return
-        end
-        ActiveRecord::Base.connection_pool.release_connection
-        sleep(campaign.cadence_interval || 2)
+      recipient = pending_recipients.first
+      if recipient
+        # Recorded before sending: a worker that dies mid-send skips this recipient instead of messaging it twice.
+        # Progress bookkeeping only: update! would run the validations and the update callbacks (broadcast,
+        # resume trigger) once more for every recipient.
+        reached_ids = processed_ids + [recipient.id]
+        campaign.update_columns(processed_deliveries: reached_ids, updated_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+      else
+        campaign.update!(campaign_status: :completed)
       end
-    else
-      scope = audience.contacts
-      scope.find_each do |contact|
-        next if already_processed.include?(contact.id)
+      recipient
+    end
+  end
 
-        process_contact(contact)
-        already_processed << contact.id
-        campaign.update_column(:processed_deliveries, already_processed)
-        # update_column skips the callback that broadcasts campaign.updated, so the card's counter would freeze
-        Dispatcher.dispatch(Events::Types::CAMPAIGN_UPDATED, Time.zone.now, campaign: campaign)
-        sent_count += 1
+  # Ends the run here when it should: completes the campaign right after its last recipient, or pauses it
+  # once pause_after is reached. True when another step should follow.
+  def continue_after_delivery?(delivery_run_id, sent_count)
+    campaign.with_lock do
+      next false unless current_run?(delivery_run_id)
 
-        remaining_count = already_processed.empty? ? scope.count : scope.where.not(id: already_processed).count
-        if remaining_count.zero?
-          break
-        elsif campaign.pause_after.present? && sent_count >= campaign.pause_after
-          campaign.update!(campaign_status: :paused)
-          Rails.logger.info "[CAMPAIGN #{campaign.id}] Paused after #{sent_count} deliveries"
-          return
-        end
-        ActiveRecord::Base.connection_pool.release_connection
-        sleep(campaign.cadence_interval || 2)
+      if pending_recipients.none?
+        campaign.update!(campaign_status: :completed)
+        false
+      elsif campaign.pause_after.present? && sent_count >= campaign.pause_after
+        campaign.update!(campaign_status: :paused)
+        Rails.logger.info "[CAMPAIGN #{campaign.id}] Paused after #{sent_count} deliveries"
+        false
+      else
+        true
       end
     end
+  end
 
-    campaign.update!(campaign_status: :completed)
-    Rails.logger.info "Campaign #{campaign.id} processing completed"
+  def schedule_next_step(delivery_run_id, sent_count)
+    Campaigns::SendWhatsappCampaignJob.set(wait: campaign.cadence_interval.seconds).perform_later(campaign, delivery_run_id, sent_count)
+  end
+
+  def current_run?(delivery_run_id)
+    campaign.processing? && campaign.delivery_run_id == delivery_run_id
+  end
+
+  # In a stable order, so each step picks up after the recipients already reached.
+  def pending_recipients
+    audience_scope.where.not(id: processed_ids).order(:id)
+  end
+
+  def audience_scope
+    audience = Campaigns::AudienceResolver.for_campaign(campaign)
+    return audience.contacts unless audience.target_conversations?
+
+    # A campaign speaks to one person, and a group jid is a usable address, so groups are kept
+    # out of the audience entirely: leaving them in the scope would also count them as sent.
+    # The contacts target needs no equivalent, since a group carries no phone number.
+    audience.conversations.where.not(contact_id: campaign.account.contacts.whatsapp_groups)
+  end
+
+  def processed_ids
+    campaign.processed_deliveries || []
+  end
+
+  def deliver_to(recipient)
+    if recipient.is_a?(Conversation)
+      process_conversation(recipient)
+    else
+      process_contact(recipient)
+    end
   end
 
   def record_skipped_without_phone(contact)
