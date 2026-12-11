@@ -15,6 +15,11 @@ RSpec.describe TriggerScheduledItemsJob do
     described_class.perform_now
   end
 
+  it 'triggers Campaigns::RestartStalledDeliveriesJob' do
+    expect(Campaigns::RestartStalledDeliveriesJob).to receive(:perform_later).once
+    described_class.perform_now
+  end
+
   it 'triggers Notification::ReopenSnoozedNotificationsJob' do
     expect(Notification::ReopenSnoozedNotificationsJob).to receive(:perform_later).once
     described_class.perform_now
