@@ -108,6 +108,9 @@ class Whatsapp::OneoffCampaignService
     end
   end
 
+  # The cadence is the shortest gap between two messages, not the exact one. Sidekiq moves due scheduled
+  # jobs onto their queue every few seconds (about 2.5 s late on average), and the low queue only runs once
+  # the higher-priority queues are empty, so a busy instance stretches the gap further; it never shortens it.
   def schedule_next_step(delivery_run_id, sent_count)
     Campaigns::SendWhatsappCampaignJob.set(wait: campaign.cadence_interval.seconds).perform_later(campaign, delivery_run_id, sent_count)
   end
