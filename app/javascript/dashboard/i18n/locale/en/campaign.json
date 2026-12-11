@@ -522,7 +522,14 @@
       "RESUMED": "Campaign resumed successfully",
       "RESUME_ERROR": "Error resuming campaign",
       "STOPPED": "Campaign stopped successfully",
-      "STOP_ERROR": "Error stopping campaign"
+      "STOP_ERROR": "Error stopping campaign",
+      "PAUSE_SUCCESS": "Campaign paused. A message already on its way may still be sent.",
+      "PAUSE_ERROR": "Error pausing campaign",
+      "ACTIONS": {
+        "PAUSE": "Pause",
+        "RESUME": "Resume",
+        "STOP": "Stop"
+      }
     },
     "CONFIRM_DELETE": {
       "TITLE": "Are you sure to delete?",

@@ -259,6 +259,55 @@ RSpec.describe 'Campaigns API', type: :request do
         expect(response).to have_http_status(:success)
         expect(campaign.reload).to have_attributes(title: 'Updated while paused', campaign_status: 'paused')
       end
+
+      %w[processing unknown].each do |requested_status|
+        it "rejects #{requested_status} as the requested status" do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: requested_status }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:unprocessable_entity)
+          expect(campaign.reload).to be_paused
+        end
+      end
+    end
+
+    context 'when processing' do
+      let(:status) { 'processing' }
+
+      %w[paused completed].each do |requested_status|
+        it "accepts #{requested_status}, which the next delivery step honours" do
+          patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+                params: { campaign_status: requested_status }, headers: administrator.create_new_auth_token, as: :json
+
+          expect(response).to have_http_status(:success)
+          expect(campaign.reload.campaign_status).to eq(requested_status)
+        end
+      end
+
+      it 'rejects a pause that also edits the campaign' do
+        original_title = campaign.title
+        patch "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}",
+              params: { campaign_status: 'paused', title: 'Changed while sending' }, headers: administrator.create_new_auth_token, as: :json
+
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(campaign.reload).to have_attributes(title: original_title, campaign_status: 'processing')
+      end
+    end
+  end
+
+  describe 'creating a campaign with a requested status' do
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:channel) { create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false) }
+    let(:inbox) { create(:inbox, channel: channel, account: account) }
+
+    it 'rejects a campaign that claims to be sending already' do
+      expect do
+        post "/api/v1/accounts/#{account.id}/campaigns",
+             params: { inbox_id: inbox.id, title: 'Promo', message: 'Hello', campaign_status: 'processing' },
+             headers: administrator.create_new_auth_token, as: :json
+      end.not_to change(Campaign, :count)
+
+      expect(response).to have_http_status(:unprocessable_entity)
     end
   end
 

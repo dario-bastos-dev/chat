@@ -516,7 +516,14 @@
       "RESUMED": "Campanha retomada com sucesso",
       "RESUME_ERROR": "Erro ao retomar a campanha",
       "STOPPED": "Campanha encerrada com sucesso",
-      "STOP_ERROR": "Erro ao encerrar a campanha"
+      "STOP_ERROR": "Erro ao encerrar a campanha",
+      "PAUSE_SUCCESS": "Campanha pausada. Uma mensagem que já estava saindo ainda pode ser enviada.",
+      "PAUSE_ERROR": "Erro ao pausar a campanha",
+      "ACTIONS": {
+        "PAUSE": "Pausar",
+        "RESUME": "Retomar",
+        "STOP": "Encerrar"
+      }
     },
     "CONFIRM_DELETE": {
       "TITLE": "Você tem certeza que deseja excluir?",

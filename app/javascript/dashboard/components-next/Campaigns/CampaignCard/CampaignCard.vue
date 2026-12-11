@@ -73,7 +73,9 @@ const store = useStore();
 
 const isLoading = ref(false);
 
+const STATUS_ACTIVE = 'active';
 const STATUS_COMPLETED = 'completed';
+const STATUS_PAUSED = 'paused';
 const STATUS_PROCESSING = 'processing';
 
 const { formatMessage } = useMessageFormatter();
@@ -91,7 +93,7 @@ const isEditable = computed(
       props.status !== STATUS_PROCESSING)
 );
 const statusTextColor = computed(() => {
-  if (props.status === 'paused') return 'text-n-amber-11';
+  if (props.status === STATUS_PAUSED) return 'text-n-amber-11';
   return {
     'text-n-teal-11': isActive.value,
     'text-n-slate-12': !isActive.value,
@@ -105,7 +107,7 @@ const campaignStatus = computed(() => {
       : t('CAMPAIGN.LIVE_CHAT.CARD.STATUS.DISABLED');
   }
 
-  if (props.status === 'paused') {
+  if (props.status === STATUS_PAUSED) {
     return t('CAMPAIGN.STATUS.PAUSED');
   }
 
@@ -135,37 +137,47 @@ const inboxIcon = computed(() => {
   return getInboxIconByType(type, medium, 'fill', voiceEnabled, provider);
 });
 
-const handleResume = async () => {
+// A sending campaign can be paused or stopped: the server holds its next message.
+const canPause = computed(() => props.status === STATUS_PROCESSING);
+const canResume = computed(() => props.status === STATUS_PAUSED);
+const canStop = computed(() => canPause.value || canResume.value);
+
+const changeStatus = async (newStatus, successMessage, errorMessage) => {
   if (isLoading.value) return;
   isLoading.value = true;
   try {
     await store.dispatch('campaigns/update', {
       id: props.campaignId,
-      campaign_status: 'active',
+      campaign_status: newStatus,
     });
-    useAlert(t('CAMPAIGN.STATUS.RESUMED'));
+    useAlert(successMessage);
   } catch {
-    useAlert(t('CAMPAIGN.STATUS.RESUME_ERROR'));
+    useAlert(errorMessage);
   } finally {
     isLoading.value = false;
   }
 };
 
-const handleStop = async () => {
-  if (isLoading.value) return;
-  isLoading.value = true;
-  try {
-    await store.dispatch('campaigns/update', {
-      id: props.campaignId,
-      campaign_status: 'completed',
-    });
-    useAlert(t('CAMPAIGN.STATUS.STOPPED'));
-  } catch {
-    useAlert(t('CAMPAIGN.STATUS.STOP_ERROR'));
-  } finally {
-    isLoading.value = false;
-  }
-};
+const handlePause = () =>
+  changeStatus(
+    STATUS_PAUSED,
+    t('CAMPAIGN.STATUS.PAUSE_SUCCESS'),
+    t('CAMPAIGN.STATUS.PAUSE_ERROR')
+  );
+
+const handleResume = () =>
+  changeStatus(
+    STATUS_ACTIVE,
+    t('CAMPAIGN.STATUS.RESUMED'),
+    t('CAMPAIGN.STATUS.RESUME_ERROR')
+  );
+
+const handleStop = () =>
+  changeStatus(
+    STATUS_COMPLETED,
+    t('CAMPAIGN.STATUS.STOPPED'),
+    t('CAMPAIGN.STATUS.STOP_ERROR')
+  );
 </script>
 
 <template>
@@ -207,21 +219,37 @@ const handleStop = async () => {
     </div>
     <div class="flex items-center justify-end gap-2">
       <Button
-        v-if="status === 'paused'"
+        v-if="canPause"
+        v-tooltip.top="t('CAMPAIGN.STATUS.ACTIONS.PAUSE')"
+        variant="faded"
+        size="sm"
+        color="amber"
+        icon="i-lucide-pause"
+        :title="t('CAMPAIGN.STATUS.ACTIONS.PAUSE')"
+        :disabled="isLoading"
+        :is-loading="isLoading"
+        @click="handlePause"
+      />
+      <Button
+        v-if="canResume"
+        v-tooltip.top="t('CAMPAIGN.STATUS.ACTIONS.RESUME')"
         variant="faded"
         size="sm"
         color="teal"
         icon="i-lucide-play"
+        :title="t('CAMPAIGN.STATUS.ACTIONS.RESUME')"
         :disabled="isLoading"
         :is-loading="isLoading"
         @click="handleResume"
       />
       <Button
-        v-if="status === 'paused'"
+        v-if="canStop"
+        v-tooltip.top="t('CAMPAIGN.STATUS.ACTIONS.STOP')"
         variant="faded"
         size="sm"
         color="ruby"
         icon="i-lucide-square"
+        :title="t('CAMPAIGN.STATUS.ACTIONS.STOP')"
         :disabled="isLoading"
         :is-loading="isLoading"
         @click="handleStop"

@@ -1,6 +1,12 @@
 class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
+  # processing is set by the sender alone, when a delivery run starts.
+  REQUESTABLE_STATUSES = %w[active paused completed].freeze
+  # A processing campaign is sending: it only takes a pause or a stop, which its next delivery step honours.
+  STATUSES_WHILE_PROCESSING = %w[paused completed].freeze
+
   before_action :campaign, except: [:index, :create, :audience_estimate]
   before_action :check_authorization
+  before_action :validate_requested_status, only: [:create, :update]
 
   def index
     @campaigns = Current.account.campaigns
@@ -36,7 +42,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   def update
     @campaign.with_lock do
       # Paused exists only in this fork, and a paused campaign can still be resumed, stopped or edited.
-      if @campaign.one_off? && (@campaign.processing? || @campaign.completed?)
+      if @campaign.one_off? && update_blocked?
         render json: { error: 'The campaign has already started' }, status: :unprocessable_entity
       else
         # The audience keeps its agent, so an admin editing the campaign does not redirect it to their own leads.
@@ -81,6 +87,20 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def campaign
     @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])
+  end
+
+  def validate_requested_status
+    requested_status = campaign_params[:campaign_status]
+    return if requested_status.nil? || REQUESTABLE_STATUSES.include?(requested_status)
+
+    render json: { error: 'Invalid campaign status' }, status: :unprocessable_entity
+  end
+
+  def update_blocked?
+    return true if @campaign.completed?
+    return false unless @campaign.processing?
+
+    !(campaign_params.keys == ['campaign_status'] && STATUSES_WHILE_PROCESSING.include?(campaign_params[:campaign_status]))
   end
 
   def build_campaign
