@@ -135,6 +135,7 @@ class Campaign < ApplicationRecord
       description: description,
       message: message,
       sender_id: sender_id,
+      created_by_id: created_by_id,
       enabled: enabled,
       campaign_status: campaign_status,
       campaign_type: campaign_type,
