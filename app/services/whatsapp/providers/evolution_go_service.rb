@@ -572,6 +572,7 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
 
   def send_message(phone_number_or_jid, message)
     @send_error = nil
+    @unanswered_id = nil
     formatted_number = recipient_number(phone_number_or_jid)
     if formatted_number.blank?
       record_send_failure(message)
@@ -770,10 +771,27 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   end
 
   # Nothing reached WhatsApp, so the reserved id would point at a message that does not exist.
+  # A send Evolution GO did not answer in time is the exception: it may still be delivered, and
+  # its receipt can only find the message through this id.
   def release_source_id(message, reserved_id)
     return if message.source_id != reserved_id
+    return if reserved_id == @unanswered_id
 
     message.update_column(:source_id, nil)
+  end
+
+  # Evolution GO answers a send only after WhatsApp acknowledges it, so a slow database or disk on
+  # its side keeps the request open well past our timeout while the message still goes out
+  # minutes later. Reporting that as a plain failure got messages resent and delivered twice.
+  def record_send_error(response, message_id)
+    unless response.read_timeout?
+      @send_error = response.message
+      return
+    end
+
+    @send_error = I18n.t('errors.whatsapp.evolution_go.send_timeout')
+    # Only the first part of a message carries the claimed id; later parts timing out must not clear it.
+    @unanswered_id = message_id if message_id.present?
   end
 
   def send_plain_message(phone_number, message)
@@ -840,7 +858,7 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
       msg_id
     else
       Rails.logger.error "[EVOLUTION_GO] Send text failed: #{response.code} - #{response.body}"
-      @send_error = response.message
+      record_send_error(response, message_id)
       nil
     end
   rescue StandardError => e
@@ -1106,7 +1124,7 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
       msg_id
     else
       Rails.logger.error "[EVOLUTION_GO] #{label} failed: #{response.code} - #{response.body}"
-      @send_error = response.message
+      record_send_error(response, body[:id])
       nil
     end
   rescue StandardError => e
@@ -1155,7 +1173,7 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
       msg_id
     else
       Rails.logger.error "[EVOLUTION_GO] Send media failed (#{media_type}): #{response.code} - #{response.body}"
-      @send_error = response.message
+      record_send_error(response, message_id)
       nil
     end
   rescue StandardError => e
@@ -1328,15 +1346,22 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   class EvolutionResponse
     attr_reader :code, :body, :parsed_response
 
-    def initialize(success, code, body, parsed_response)
+    def initialize(success, code, body, parsed_response, read_timeout: false)
       @success = success
       @code = code
       @body = body
       @parsed_response = parsed_response
+      @read_timeout = read_timeout
     end
 
     def success?
       @success
+    end
+
+    # The request reached Evolution GO, which never answered: unlike any other failure, the send
+    # may still go through after we stopped waiting.
+    def read_timeout?
+      @read_timeout
     end
 
     def message
@@ -1367,6 +1392,8 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION CLIENT ERROR] #{e.class} - #{e.message}"
     # Kept as the body so a timeout or refused connection reads as such instead of a bare "HTTP 500".
-    EvolutionResponse.new(false, 500, e.message, {})
+    # Faraday raises the same TimeoutError when the connection never opened, a request that went
+    # nowhere: only the wrapped Net::ReadTimeout means Evolution GO got it and did not answer.
+    EvolutionResponse.new(false, 500, e.message, {}, read_timeout: e.try(:wrapped_exception).is_a?(Net::ReadTimeout))
   end
 end

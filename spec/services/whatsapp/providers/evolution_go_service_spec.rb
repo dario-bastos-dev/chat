@@ -547,6 +547,62 @@ describe Whatsapp::Providers::EvolutionGoService do
     end
   end
 
+  describe 'a send Evolution GO does not answer in time' do
+    it 'keeps the claimed id so the receipt that comes later still finds the message' do
+      stub_request(:post, 'https://evogo.test/send/text').to_raise(Net::ReadTimeout)
+
+      expect(service.send_message('5511988887777', message)).to be_nil
+
+      source_id = message.reload.source_id
+      expect(source_id).to be_present
+      expect(WebMock).to(have_requested(:post, 'https://evogo.test/send/text').with { |req| JSON.parse(req.body)['id'] == source_id })
+    end
+
+    it 'warns the agent that the message may still be delivered' do
+      stub_request(:post, 'https://evogo.test/send/text').to_raise(Net::ReadTimeout)
+
+      service.send_message('5511988887777', message)
+
+      expect(message.reload).to be_failed
+      expect(message.external_error).to eq(I18n.t('errors.whatsapp.evolution_go.send_timeout'))
+    end
+
+    it 'keeps the claimed id when the first attachment is the one left unanswered' do
+      message.attachments.create!(account_id: channel.account_id, file_type: :image,
+                                  file: { io: StringIO.new('a'), filename: 'a.png', content_type: 'image/png' })
+      stub_request(:post, 'https://evogo.test/send/media').to_raise(Net::ReadTimeout)
+
+      service.send_message('5511988887777', message.reload)
+
+      source_id = message.reload.source_id
+      expect(source_id).to be_present
+      expect(WebMock).to(have_requested(:post, 'https://evogo.test/send/media').with { |req| JSON.parse(req.body)['id'] == source_id })
+    end
+
+    it 'keeps the claimed id when the attachments after the first are left unanswered too' do
+      2.times do |i|
+        message.attachments.create!(account_id: channel.account_id, file_type: :image,
+                                    file: { io: StringIO.new(i.to_s), filename: "#{i}.png", content_type: 'image/png' })
+      end
+      stub_request(:post, 'https://evogo.test/send/media').to_raise(Net::ReadTimeout)
+
+      service.send_message('5511988887777', message.reload)
+
+      source_id = message.reload.source_id
+      expect(source_id).to be_present
+      expect(WebMock).to(have_requested(:post, 'https://evogo.test/send/media').with { |req| JSON.parse(req.body)['id'] == source_id })
+    end
+
+    it 'releases the claimed id when the connection never opened, since nothing was sent' do
+      stub_request(:post, 'https://evogo.test/send/text').to_raise(Net::OpenTimeout)
+
+      service.send_message('5511988887777', message)
+
+      expect(message.reload.source_id).to be_nil
+      expect(message.external_error).not_to eq(I18n.t('errors.whatsapp.evolution_go.send_timeout'))
+    end
+  end
+
   describe 'a message carrying a link' do
     it 'goes out through send/text like any other text' do
       stub_send('send/text')

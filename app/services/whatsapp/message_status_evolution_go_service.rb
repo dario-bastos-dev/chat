@@ -85,14 +85,16 @@ class Whatsapp::MessageStatusEvolutionGoService
   end
 
   # --- Delivered: Our message reached the contact's phone ---
+  # A failed message only still holds a source_id when Evolution GO did not answer the send in
+  # time, which leaves it unknown whether it went out: the receipt is what settles it.
   def handle_delivered
-    updated = update_messages_status(:delivered, [:sent])
+    updated = update_messages_status(:delivered, %i[sent failed])
     Rails.logger.info "[EVOLUTION_GO STATUS] Delivered #{updated} message(s)" if updated.positive?
   end
 
   # --- Read by contact: Contact opened and read our outgoing message ---
   def handle_read_by_contact
-    updated = update_messages_status(:read, %i[sent delivered])
+    updated = update_messages_status(:read, %i[sent delivered failed])
     Rails.logger.info "[EVOLUTION_GO STATUS] Read by contact: #{updated} message(s)" if updated.positive?
   end
 

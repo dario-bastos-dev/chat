@@ -253,6 +253,7 @@ en:
         instance_not_configured: 'The Evolution GO instance of this inbox is not configured. Reconnect the inbox and try again.'
         missing_number: 'The contact has no WhatsApp number.'
         invalid_number: 'Invalid WhatsApp number: %{number}. Use digits only, with the country and area codes.'
+        send_timeout: 'Evolution GO did not confirm the send in time. The message may still be delivered in a few minutes: check WhatsApp before resending.'
         groups:
           groups_unsupported: 'WhatsApp groups are only available on Evolution GO inboxes.'
           groups_disabled: 'Groups are turned off for this inbox. Turn them on in the inbox settings first.'
