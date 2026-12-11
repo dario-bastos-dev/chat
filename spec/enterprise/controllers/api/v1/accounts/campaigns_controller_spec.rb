@@ -45,6 +45,16 @@ RSpec.describe 'Enterprise Campaigns API', type: :request do
 
       expect(response).to have_http_status(:success)
     end
+
+    it 'records the agent who created the campaign' do
+      post "/api/v1/accounts/#{account.id}/campaigns",
+           params: { inbox_id: inbox.id, title: 'test', message: 'test message', trigger_rules: { url: 'https://test.com' } },
+           headers: campaign_agent.create_new_auth_token,
+           as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(account.campaigns.last.created_by_id).to eq(campaign_agent.id)
+    end
   end
 
   describe 'DELETE /api/v1/accounts/{account.id}/campaigns/:id' do

@@ -85,6 +85,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def build_campaign
     new_campaign = Current.account.campaigns.new(campaign_params.except(:attachments))
+    new_campaign.created_by = Current.user
     new_campaign.assign_audience_to(Current.user.id)
     new_campaign
   end
