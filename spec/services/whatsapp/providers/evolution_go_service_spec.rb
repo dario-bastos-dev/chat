@@ -607,6 +607,17 @@ describe Whatsapp::Providers::EvolutionGoService do
       expect(message.reload.external_error).to eq(I18n.t('errors.whatsapp.evolution_go.send_timeout'))
     end
 
+    it 'keeps the claimed id of a location left unanswered' do
+      message.attachments.create!(account_id: channel.account_id, file_type: :location, coordinates_lat: -23.5, coordinates_long: -46.6)
+      stub_request(:post, 'https://evogo.test/send/location').to_raise(Net::ReadTimeout)
+
+      service.send_message('5511988887777', message.reload)
+
+      source_id = message.reload.source_id
+      expect(source_id).to be_present
+      expect(WebMock).to(have_requested(:post, 'https://evogo.test/send/location').with { |req| JSON.parse(req.body)['id'] == source_id })
+    end
+
     it 'releases the claimed id when the connection never opened, since nothing was sent' do
       stub_request(:post, 'https://evogo.test/send/text').to_raise(Net::OpenTimeout)
 
