@@ -158,8 +158,7 @@ class Campaign < ApplicationRecord
       conversations_count: conversations_count,
       total_contacts: total_contacts,
       cadence_interval: cadence_interval,
-      pause_after: pause_after,
-      processed_deliveries: processed_deliveries
+      pause_after: pause_after
     }
   end
 

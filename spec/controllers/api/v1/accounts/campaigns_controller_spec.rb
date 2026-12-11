@@ -35,6 +35,20 @@ RSpec.describe 'Campaigns API', type: :request do
         body = JSON.parse(response.body, symbolize_names: true)
         expect(body.first[:id]).to eq(campaign.display_id)
       end
+
+      it 'reports the delivery progress of one-off campaigns as a count' do
+        whatsapp_channel = create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud',
+                                                     validate_provider_config: false, sync_templates: false)
+        create(:campaign, account: account, inbox: whatsapp_channel.inbox, processed_deliveries: [11, 12])
+
+        get "/api/v1/accounts/#{account.id}/campaigns",
+            headers: administrator.create_new_auth_token,
+            as: :json
+
+        one_off = JSON.parse(response.body, symbolize_names: true).find { |item| item[:campaign_type] == 'one_off' }
+        expect(one_off[:conversations_count]).to eq(2)
+        expect(one_off).not_to have_key(:processed_deliveries)
+      end
     end
   end
 

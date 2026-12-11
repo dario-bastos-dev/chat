@@ -45,6 +45,22 @@ RSpec.describe Campaign do
     end
   end
 
+  describe '#push_event_data' do
+    let(:account) { create(:account) }
+    let(:whatsapp_channel) do
+      create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false)
+    end
+    let(:campaign) { create(:campaign, account: account, inbox: whatsapp_channel.inbox, processed_deliveries: [11, 12, 13]) }
+
+    # It is broadcast to every agent after each delivery, so it carries the count and not the growing id list.
+    it 'reports the delivery progress as a count' do
+      event_data = campaign.push_event_data
+
+      expect(event_data[:conversations_count]).to eq(3)
+      expect(event_data).not_to have_key(:processed_deliveries)
+    end
+  end
+
   describe '.before_create' do
     let(:account) { create(:account) }
     let(:website_channel) { create(:channel_widget, account: account) }
