@@ -4,12 +4,13 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   # A processing campaign is sending: it only takes a pause or a stop, which its next delivery step honours.
   STATUSES_WHILE_PROCESSING = %w[paused completed].freeze
 
-  before_action :campaign, except: [:index, :create, :audience_estimate]
+  # Access comes first, so someone without it is told so instead of not finding the campaign.
   before_action :check_authorization
+  before_action :campaign, except: [:index, :create, :audience_estimate]
   before_action :validate_requested_status, only: [:create, :update]
 
   def index
-    @campaigns = Current.account.campaigns
+    @campaigns = policy_scope(Current.account.campaigns)
   end
 
   def show; end
@@ -75,7 +76,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
   end
 
   def campaign
-    @campaign ||= Current.account.campaigns.find_by!(display_id: params[:id])
+    @campaign ||= policy_scope(Current.account.campaigns).find_by!(display_id: params[:id])
   end
 
   def validate_requested_status
@@ -117,6 +118,7 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def build_campaign
     new_campaign = Current.account.campaigns.new(campaign_params.except(:attachments))
+    new_campaign.created_by = Current.user
     new_campaign.assign_audience_to(Current.user.id)
     new_campaign
   end

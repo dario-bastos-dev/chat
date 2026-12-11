@@ -19,6 +19,7 @@
 #  created_at                         :datetime         not null
 #  updated_at                         :datetime         not null
 #  account_id                         :bigint           not null
+#  created_by_id                      :bigint
 #  display_id                         :integer          not null
 #  inbox_id                           :bigint           not null
 #  sender_id                          :integer
@@ -28,6 +29,7 @@
 #  index_campaigns_on_account_id       (account_id)
 #  index_campaigns_on_campaign_status  (campaign_status)
 #  index_campaigns_on_campaign_type    (campaign_type)
+#  index_campaigns_on_created_by_id    (created_by_id)
 #  index_campaigns_on_inbox_id         (inbox_id)
 #  index_campaigns_on_scheduled_at     (scheduled_at)
 #
@@ -53,6 +55,8 @@ class Campaign < ApplicationRecord
   belongs_to :account
   belongs_to :inbox
   belongs_to :sender, class_name: 'User', optional: true
+  # Who created the campaign: an agent only sees their own campaigns, an administrator sees them all.
+  belongs_to :created_by, class_name: 'User', optional: true
 
   enum :campaign_type, { ongoing: 0, one_off: 1 }
   # TODO : enabled attribute is unneccessary . lets move that to the campaign status with additional statuses like draft, disabled etc.
@@ -132,6 +136,7 @@ class Campaign < ApplicationRecord
       description: description,
       message: message,
       sender_id: sender_id,
+      created_by_id: created_by_id,
       enabled: enabled,
       campaign_status: campaign_status,
       campaign_type: campaign_type,

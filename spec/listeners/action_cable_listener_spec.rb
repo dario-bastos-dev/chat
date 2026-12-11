@@ -13,6 +13,58 @@ describe ActionCableListener do
     Current.account = nil
   end
 
+  describe 'campaign events' do
+    let(:campaign_agent) { create(:user, account: account, role: :agent) }
+    let(:website_rules) { { url: 'https://test.com' } }
+
+    def campaign_event(name, campaign)
+      Events::Base.new(name, Time.zone.now, campaign: campaign)
+    end
+
+    # The campaign is created first: creating it already broadcasts, through the sync dispatcher.
+    def expect_campaign_broadcast(tokens, event_name, campaign)
+      expect(ActionCableBroadcastJob).to receive(:perform_later).with(
+        a_collection_containing_exactly(*tokens), event_name, hash_including(id: campaign.display_id)
+      )
+    end
+
+    it 'sends a created campaign only to its creator and the administrators, not to the other agents' do
+      campaign = create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, trigger_rules: website_rules)
+      expect_campaign_broadcast([campaign_agent.pubsub_token, admin.pubsub_token], 'campaign.created', campaign)
+
+      listener.campaign_created(campaign_event(:'campaign.created', campaign))
+    end
+
+    it 'sends an updated campaign only to its creator and the administrators' do
+      campaign = create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, trigger_rules: website_rules)
+      expect_campaign_broadcast([campaign_agent.pubsub_token, admin.pubsub_token], 'campaign.updated', campaign)
+
+      listener.campaign_updated(campaign_event(:'campaign.updated', campaign))
+    end
+
+    it 'sends a deleted campaign only to its creator and the administrators' do
+      campaign = create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, trigger_rules: website_rules)
+      expect_campaign_broadcast([campaign_agent.pubsub_token, admin.pubsub_token], 'campaign.deleted', campaign)
+
+      listener.campaign_deleted(Events::Base.new(:'campaign.deleted', Time.zone.now, campaign_data: campaign.push_event_data))
+    end
+
+    it 'sends a campaign without a known creator only to the administrators' do
+      campaign = create(:campaign, account: account, inbox: inbox, trigger_rules: website_rules)
+      expect_campaign_broadcast([admin.pubsub_token], 'campaign.updated', campaign)
+
+      listener.campaign_updated(campaign_event(:'campaign.updated', campaign))
+    end
+
+    it 'does not send a campaign to a creator who left the account' do
+      campaign = create(:campaign, account: account, inbox: inbox, created_by: campaign_agent, trigger_rules: website_rules)
+      account.account_users.find_by(user: campaign_agent).destroy!
+      expect_campaign_broadcast([admin.pubsub_token], 'campaign.updated', campaign)
+
+      listener.campaign_updated(campaign_event(:'campaign.updated', campaign))
+    end
+  end
+
   describe '#conversation_bot_handoff' do
     let(:event) { Events::Base.new(:'conversation.bot_handoff', Time.zone.now, conversation: conversation) }
 

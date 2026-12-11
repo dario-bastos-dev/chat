@@ -83,6 +83,31 @@ RSpec.describe 'Campaign analytics API', type: :request do
 
       expect(response).to have_http_status(:unauthorized)
     end
+
+    context 'when the agent has campaign_manage' do
+      let(:campaign_role) { create(:custom_role, account: account, permissions: ['campaign_manage']) }
+      let(:campaign_agent) { create(:user) }
+
+      before { create(:account_user, user: campaign_agent, account: account, role: :agent, custom_role: campaign_role) }
+
+      it 'returns the metrics of a campaign the agent created' do
+        campaign.update!(created_by: campaign_agent)
+
+        get "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}/analytics/metrics",
+            headers: campaign_agent.create_new_auth_token
+
+        expect(response).to have_http_status(:ok)
+      end
+
+      it 'does not find a campaign created by someone else' do
+        campaign.update!(created_by: administrator)
+
+        get "/api/v1/accounts/#{account.id}/campaigns/#{campaign.display_id}/analytics/metrics",
+            headers: campaign_agent.create_new_auth_token
+
+        expect(response).to have_http_status(:not_found)
+      end
+    end
   end
 
   describe 'GET /api/v1/accounts/:account_id/campaigns/:campaign_id/analytics/contacts' do
