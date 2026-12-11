@@ -309,6 +309,35 @@ RSpec.describe 'Campaigns API', type: :request do
     end
   end
 
+  describe 'creating a campaign with an attachment' do
+    let(:administrator) { create(:user, account: account, role: :administrator) }
+    let(:channel) { create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false) }
+    let(:inbox) { create(:inbox, channel: channel, account: account) }
+    let(:file) { fixture_file_upload(Rails.root.join('spec/assets/avatar.png'), 'image/png') }
+
+    def create_campaign
+      post "/api/v1/accounts/#{account.id}/campaigns",
+           params: { campaign: { inbox_id: inbox.id, title: 'Promo', message: 'Hello', attachments: [file] } },
+           headers: administrator.create_new_auth_token
+    end
+
+    it 'stores the uploaded file with the campaign' do
+      create_campaign
+
+      expect(response).to have_http_status(:success)
+      expect(Campaign.last.attachments.map { |attachment| attachment.filename.to_s }).to eq(['avatar.png'])
+    end
+
+    it 'rejects the campaign when the file cannot be uploaded, instead of sending it without the file' do
+      allow(ActiveStorage::Blob).to receive(:create_and_upload!).and_raise(StandardError, 'storage unavailable')
+
+      expect { create_campaign }.not_to change(Campaign, :count)
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(Campaigns::TriggerOneoffCampaignJob).not_to have_been_enqueued
+    end
+  end
+
   describe 'creating a campaign with a requested status' do
     let(:administrator) { create(:user, account: account, role: :administrator) }
     let(:channel) { create(:channel_whatsapp, account: account, provider: 'whatsapp_cloud', validate_provider_config: false, sync_templates: false) }

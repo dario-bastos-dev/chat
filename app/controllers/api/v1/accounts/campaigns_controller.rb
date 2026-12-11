@@ -16,24 +16,13 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
 
   def create
     @campaign = build_campaign
-    
-    if campaign_params[:attachments].present?
-      campaign_params[:attachments].each do |uploaded_file|
-        Rails.logger.info "[CAMPAIGN UPLOAD] Explicitly creating and uploading blob for #{uploaded_file.original_filename}..."
-        begin
-          blob = ActiveStorage::Blob.create_and_upload!(
-            io: uploaded_file.open,
-            filename: uploaded_file.original_filename,
-            content_type: uploaded_file.content_type
-          )
-          @campaign.attachments.attach(blob)
-          Rails.logger.info "[CAMPAIGN UPLOAD] ✅ Uploaded successfully: Blob ID #{blob.id}"
-        rescue => e
-          Rails.logger.error "[CAMPAIGN UPLOAD] ❌ FAILED to upload: #{e.class} - #{e.message}"
-        end
-      end
+    blobs = upload_attachments
+    if blobs.nil?
+      render json: { error: 'The attachment could not be uploaded' }, status: :unprocessable_entity
+      return
     end
 
+    @campaign.attachments.attach(blobs) if blobs.any?
     @campaign.save!
 
     Campaigns::TriggerOneoffCampaignJob.perform_later(@campaign) if @campaign.one_off? && @campaign.scheduled_at <= Time.now.utc
@@ -101,6 +90,21 @@ class Api::V1::Accounts::CampaignsController < Api::V1::Accounts::BaseController
     return false unless @campaign.processing?
 
     !(campaign_params.keys == ['campaign_status'] && STATUSES_WHILE_PROCESSING.include?(campaign_params[:campaign_status]))
+  end
+
+  # Uploads before the campaign is saved, so a failed upload rejects the request instead of sending the
+  # campaign without its file. Returns nil when an upload fails.
+  def upload_attachments
+    Array(campaign_params[:attachments]).map do |uploaded_file|
+      ActiveStorage::Blob.create_and_upload!(
+        io: uploaded_file.open,
+        filename: uploaded_file.original_filename,
+        content_type: uploaded_file.content_type
+      )
+    end
+  rescue StandardError => e
+    Rails.logger.error "[CAMPAIGN UPLOAD] Failed to upload an attachment: #{e.class} - #{e.message}"
+    nil
   end
 
   def build_campaign
