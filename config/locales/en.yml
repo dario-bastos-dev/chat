@@ -42,6 +42,15 @@ en:
     encryption_required: 'Configure the Active Record encryption keys before enabling Instagram Unified Login.'
   hello: 'Hello world'
   administrator_notifications:
+    whatsapp_disconnect:
+      subject: 'Your WhatsApp connection has ended: %{inbox_name} (%{phone_number})'
+      greeting: 'Hello,'
+      intro: 'A WhatsApp connection has ended.'
+      inbox: 'Inbox: %{inbox_name}'
+      phone_number: 'Number: %{phone_number}'
+      instructions: 'Please reconnect WhatsApp to continue receiving messages.'
+      action: 'Reconnect WhatsApp'
+      sent_by: 'This email was sent by'
     captain:
       response_usage_alert:
         subject: 'Your Captain credits are running low'
