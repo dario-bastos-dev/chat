@@ -14,6 +14,10 @@ import {
 } from '../constants';
 import { useCallActions } from 'dashboard/composables/useCallSession';
 import { useWhatsappCallSession } from 'dashboard/composables/useWhatsappCallSession';
+import {
+  evolutionGoCallErrorMessage,
+  useEvolutionGoCallSession,
+} from 'dashboard/composables/useEvolutionGoCallSession';
 import { useCallsStore } from 'dashboard/stores/calls';
 import { VOICE_CALL_PROVIDERS } from 'dashboard/helper/inbox';
 import { formatDuration } from 'shared/helpers/timeHelper';
@@ -53,10 +57,14 @@ const {
 const { joinCall, endCall, activeCall, hasActiveCall, isJoining } =
   useCallActions();
 const whatsappCallSession = useWhatsappCallSession();
+const evolutionGoCallSession = useEvolutionGoCallSession();
 const callsStore = useCallsStore();
 const contactsUiFlags = useMapGetter('contacts/getUIFlags');
 const isInitiatingCall = computed(
-  () => contactsUiFlags.value?.isInitiatingCall || false
+  () =>
+    evolutionGoCallSession.isInitiating.value ||
+    contactsUiFlags.value?.isInitiatingCall ||
+    false
 );
 
 const status = computed(() => call.value?.status);
@@ -81,6 +89,9 @@ const isOutbound = computed(() => {
 });
 const isWhatsapp = computed(
   () => call.value?.provider === VOICE_CALL_PROVIDERS.WHATSAPP
+);
+const isEvolutionGo = computed(
+  () => call.value?.provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO
 );
 const isFailed = computed(() =>
   [
@@ -267,18 +278,41 @@ const handleJoinCall = async () => {
   });
 };
 
+// WhatsApp calls dial the conversation, whose contact may hide the phone number.
 const canCallBack = computed(
   () =>
     isMissedInbound.value &&
-    (isWhatsapp.value || !!sender.value?.phoneNumber) &&
+    (isWhatsapp.value || isEvolutionGo.value || !!sender.value?.phoneNumber) &&
     !!inboxId.value &&
     !!conversationId.value &&
     !hasActiveCall.value &&
     !callsStore.hasIncomingCall
 );
 
+// The session adds the call to the widget itself.
+const callBackThroughEvolutionGo = async () => {
+  try {
+    await evolutionGoCallSession.initiateOutboundCall({
+      conversationId: conversationId.value,
+      inboxId: inboxId.value,
+    });
+  } catch (error) {
+    useAlert(
+      evolutionGoCallErrorMessage(
+        error,
+        t,
+        t('CONVERSATION.HEADER.WHATSAPP_CALL_FAILED')
+      )
+    );
+  }
+};
+
 const handleCallBack = async () => {
   if (!canCallBack.value || isInitiatingCall.value) return;
+  if (isEvolutionGo.value) {
+    await callBackThroughEvolutionGo();
+    return;
+  }
   try {
     if (isWhatsapp.value) {
       const response = await whatsappCallSession.initiateOutboundCall({
