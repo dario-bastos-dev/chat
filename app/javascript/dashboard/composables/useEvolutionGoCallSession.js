@@ -37,6 +37,9 @@ const RECORDER_MIME_CANDIDATES = [
   'audio/ogg;codecs=opus',
 ];
 const RECORDING_TIMESLICE_MS = 1000;
+// The backend closes a call this tab stops reporting for 3 minutes
+// (Voice::EvolutionGoCallWatchdogJob).
+const HEARTBEAT_INTERVAL_MS = 30 * 1000;
 // The OGG remux is an in-memory pass on the main thread; past this, upload WebM.
 const MAX_REMUX_BYTES = 64 * 1024 * 1024;
 
@@ -56,6 +59,7 @@ let isOutbound = false;
 let answered = false;
 let muted = false;
 let endingPromise = null;
+let heartbeatTimer = null;
 // Ends the wait for a stream still connecting, so a call ended meanwhile does
 // not leave the dial or the answer waiting on a socket nobody listens to.
 let stopWaitingForStream = null;
@@ -77,6 +81,7 @@ const stopRecorder = () => {
 };
 
 const cleanup = () => {
+  clearInterval(heartbeatTimer);
   if (socket) {
     // Detached first so closing it here is not mistaken for the stream dropping.
     socket.onmessage = null;
@@ -103,6 +108,7 @@ const cleanup = () => {
   answered = false;
   muted = false;
   endingPromise = null;
+  heartbeatTimer = null;
 
   if (stopWaitingForStream) stopWaitingForStream();
   stopWaitingForStream = null;
@@ -168,7 +174,11 @@ const finishCall = endReason => {
 
   const callId = activeCallId;
   const callSid = activeCallSid;
+  // Only an answered call is hung up here as well. One that still rings is left
+  // to the backend: EvoGO forgets a call its stream hangs up, and could then no
+  // longer be asked to stop the contact's phone.
   if (
+    answered &&
     endReason === END_REASONS.AGENT_HANGUP &&
     socket?.readyState === WebSocket.OPEN
   ) {
@@ -199,7 +209,7 @@ const handleStreamMessage = event => {
   if (message.event === 'media') {
     // On a dialed call EvoGO only sends audio once the contact picks up; a
     // received call is marked answered by acceptIncomingCall instead.
-    if (!answered && isOutbound) {
+    if (!answered && isOutbound && !endingPromise) {
       markAnswered();
       EvolutionGoCallsAPI.answered(activeCallId).catch(() => {});
     }
@@ -221,6 +231,12 @@ const sendCapturedFrame = ({ data }) => {
   socket.send(
     JSON.stringify({ event: 'media', payload: encodePcmFrame(data) })
   );
+};
+
+const startHeartbeat = () => {
+  heartbeatTimer = setInterval(() => {
+    EvolutionGoCallsAPI.heartbeat(activeCallId).catch(() => {});
+  }, HEARTBEAT_INTERVAL_MS);
 };
 
 const prepareAudio = async () => {
@@ -258,6 +274,7 @@ const openStream = streamUrl =>
     socket.onmessage = handleStreamMessage;
     socket.onopen = () => {
       stopWaitingForStream = null;
+      startHeartbeat();
       resolve();
     };
     socket.onclose = () => {

@@ -20,6 +20,7 @@ vi.mock('dashboard/api/channel/whatsapp/evolutionGoCallsAPI', () => ({
     accept: vi.fn(),
     reject: vi.fn(),
     answered: vi.fn(),
+    heartbeat: vi.fn(),
     terminate: vi.fn(),
     uploadRecording: vi.fn(),
   },
@@ -133,11 +134,13 @@ describe('useEvolutionGoCallSession', () => {
     });
     EvolutionGoCallsAPI.initiate.mockResolvedValue(INITIATE_RESPONSE);
     EvolutionGoCallsAPI.answered.mockResolvedValue({});
+    EvolutionGoCallsAPI.heartbeat.mockResolvedValue({});
     EvolutionGoCallsAPI.terminate.mockResolvedValue({});
   });
 
   afterEach(() => {
     cleanupEvolutionGoSession();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -223,8 +226,62 @@ describe('useEvolutionGoCallSession', () => {
     expect(micTrack.stop).toHaveBeenCalled();
   });
 
-  it('hangs up through the stream and the backend when the agent ends the call', async () => {
+  // The backend closes a call nobody reports, so a live one has to keep reporting.
+  it('keeps reporting the call to the backend until it ends', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     await startCall();
+    receive(mediaFrame());
+
+    vi.advanceTimersByTime(90 * 1000);
+    expect(EvolutionGoCallsAPI.heartbeat.mock.calls).toEqual([[7], [7], [7]]);
+
+    await useEvolutionGoCallSession().endActiveCall(7);
+    vi.advanceTimersByTime(90 * 1000);
+    expect(EvolutionGoCallsAPI.heartbeat).toHaveBeenCalledTimes(3);
+  });
+
+  // EvoGO forgets a call as soon as its stream hangs up, and the backend could
+  // then no longer ask it to stop the contact's phone.
+  it('hangs up a call that still rings through the backend before touching the stream', async () => {
+    let streamDuringTerminate;
+    EvolutionGoCallsAPI.terminate.mockImplementation(async () => {
+      streamDuringTerminate = {
+        sent: [...socket.sent],
+        readyState: socket.readyState,
+      };
+      return {};
+    });
+    await startCall();
+
+    await useEvolutionGoCallSession().endActiveCall(7);
+
+    expect(streamDuringTerminate).toEqual({
+      sent: [],
+      readyState: SOCKET_STATES.OPEN,
+    });
+    expect(EvolutionGoCallsAPI.terminate).toHaveBeenCalledWith(
+      7,
+      'agent_hangup'
+    );
+    expect(socket.readyState).toBe(SOCKET_STATES.CLOSED);
+  });
+
+  it('does not report a pickup that arrives while the agent is hanging up', async () => {
+    EvolutionGoCallsAPI.terminate.mockImplementation(async () => {
+      await Promise.resolve();
+      receive(mediaFrame());
+      return {};
+    });
+    await startCall();
+
+    await useEvolutionGoCallSession().endActiveCall(7);
+
+    expect(EvolutionGoCallsAPI.answered).not.toHaveBeenCalled();
+  });
+
+  it('hangs up through the stream and the backend when the agent ends an answered call', async () => {
+    await startCall();
+    receive(mediaFrame());
 
     await useEvolutionGoCallSession().endActiveCall(7);
 

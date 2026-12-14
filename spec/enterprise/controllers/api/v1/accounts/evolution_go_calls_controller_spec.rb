@@ -134,6 +134,37 @@ RSpec.describe 'Evolution GO Calls API', type: :request do
     end
   end
 
+  describe 'POST /evolution_go_calls/:id/heartbeat' do
+    it 'records that the browser still holds the call' do
+      call = create_call(status: 'in_progress', started_at: 10.minutes.ago)
+      call.update!(updated_at: 10.minutes.ago)
+
+      post "#{base_url}/#{call.id}/heartbeat", headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(call.reload.updated_at).to be_within(5.seconds).of(Time.current)
+      expect(call.status).to eq('in_progress')
+    end
+
+    it 'leaves an ended call as it is' do
+      call = create_call(status: 'completed')
+      call.update!(updated_at: 10.minutes.ago)
+
+      post "#{base_url}/#{call.id}/heartbeat", headers: agent.create_new_auth_token
+
+      expect(call.reload.updated_at).to be < 9.minutes.ago
+    end
+
+    it 'refuses an agent without access to the conversation' do
+      call = create_call(status: 'in_progress', started_at: 1.minute.ago)
+      outsider = create(:user, account: account, role: :agent)
+
+      post "#{base_url}/#{call.id}/heartbeat", headers: outsider.create_new_auth_token
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
   describe 'POST /evolution_go_calls/:id/terminate' do
     let!(:hangup) { stub_request(:post, 'https://evogo.test/call/hangup').to_return(status: 200, body: '{}') }
 

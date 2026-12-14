@@ -32,7 +32,8 @@ module Enterprise::Whatsapp::Providers::EvolutionGoService
     call_action('reject', call_id: call_id, call_creator: call_creator)
   end
 
-  # A 404 means EvoGO no longer holds the call, which is what a hangup wants.
+  # A 404 means EvoGO no longer holds the call, which is what a hangup wants. It is logged because
+  # EvoGO then tells the contact's phone nothing more, should it still be ringing.
   def hangup_call(call_id)
     response = evolution_request(
       :post,
@@ -41,7 +42,12 @@ module Enterprise::Whatsapp::Providers::EvolutionGoService
       body: { callId: call_id }.to_json,
       timeout: 15
     )
-    return true if response.success? || response.code == 404
+    return true if response.success?
+
+    if response.code == 404
+      Rails.logger.info "[EVOLUTION_GO CALL] Hangup skipped: EvoGO no longer holds call #{call_id}"
+      return true
+    end
 
     Rails.logger.error "[EVOLUTION_GO CALL] Hangup failed: #{response.code} - #{response.body}"
     false

@@ -41,6 +41,38 @@ RSpec.describe Voice::EvolutionGoCallWatchdogJob do
     expect(hangup).not_to have_been_requested
   end
 
+  describe 'a call an agent holds in the browser' do
+    let(:agent) { create(:user, account: account, role: :agent) }
+
+    before { call.update!(accepted_by_agent_id: agent.id) }
+
+    # EvoGO was seen leaving a live, answered call out of its list.
+    it 'is kept while the browser reports it, whatever EvoGO lists' do
+      stub_active_calls([])
+      call.update!(created_at: 2.hours.ago)
+
+      expect { described_class.perform_now(call.id) }.to have_enqueued_job(described_class).with(call.id)
+      expect(call.reload.status).to eq('in_progress')
+    end
+
+    it 'is closed once the browser went silent and EvoGO no longer holds it' do
+      stub_active_calls([])
+      call.update!(updated_at: 4.minutes.ago)
+
+      described_class.perform_now(call.id)
+
+      expect(call.reload).to have_attributes(status: 'completed', end_reason: 'call_lost')
+    end
+
+    it 'is kept when the browser went silent but EvoGO still holds it' do
+      stub_active_calls(%w[CALL1])
+      call.update!(updated_at: 4.minutes.ago)
+
+      expect { described_class.perform_now(call.id) }.to have_enqueued_job(described_class).with(call.id)
+      expect(call.reload.status).to eq('in_progress')
+    end
+  end
+
   it 'checks again later while EvoGO still holds the call' do
     stub_active_calls(%w[CALL1])
 

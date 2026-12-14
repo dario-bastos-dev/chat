@@ -10,7 +10,7 @@ class Api::V1::Accounts::EvolutionGoCallsController < Api::V1::Accounts::BaseCon
     501 => 'voip_disabled'
   }.freeze
 
-  before_action :set_call, only: %i[accept answered reject terminate upload_recording]
+  before_action :set_call, only: %i[accept answered heartbeat reject terminate upload_recording]
   before_action :ensure_incoming, only: %i[accept reject]
   before_action :set_conversation, only: :initiate
   before_action :ensure_calling_enabled, only: :initiate
@@ -51,6 +51,12 @@ class Api::V1::Accounts::EvolutionGoCallsController < Api::V1::Accounts::BaseCon
   def answered
     @call.incoming? ? call_service.answer!(Current.user) : call_service.mark_answered!
     render json: { id: @call.id, status: @call.display_status }
+  end
+
+  # Sent by the browser that holds the audio stream, so Voice::EvolutionGoCallWatchdogJob keeps the call.
+  def heartbeat
+    @call.update!(updated_at: Time.current) unless @call.terminal?
+    head :ok
   end
 
   def reject

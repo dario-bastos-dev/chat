@@ -406,6 +406,7 @@ Rails.application.routes.draw do
                 post :accept
                 post :reject
                 post :answered
+                post :heartbeat
                 post :terminate
                 post :upload_recording
               end
