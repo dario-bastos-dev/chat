@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useToggle } from '@vueuse/core';
 import { vOnClickOutside } from '@vueuse/components';
 import SelectMenu from 'dashboard/components-next/selectmenu/SelectMenu.vue';
+import { DEAL_SORTS } from 'dashboard/helper/dealSort';
 
 const props = defineProps({
   modelValue: { type: String, required: true },
@@ -16,8 +17,19 @@ const [showDropdown, toggleDropdown] = useToggle();
 
 // Espelha Deal::SORT_ORDERS no backend.
 const sortOptions = computed(() => [
-  { label: t('CRM.SORT.CREATED_AT_DESC'), value: 'created_at_desc' },
-  { label: t('CRM.SORT.CREATED_AT_ASC'), value: 'created_at_asc' },
+  {
+    label: t('CRM.SORT.LAST_ACTIVITY_AT_DESC'),
+    value: DEAL_SORTS.LAST_ACTIVITY_DESC,
+  },
+  {
+    label: t('CRM.SORT.LAST_ACTIVITY_AT_ASC'),
+    value: DEAL_SORTS.LAST_ACTIVITY_ASC,
+  },
+  { label: t('CRM.SORT.CREATED_AT_DESC'), value: DEAL_SORTS.CREATED_AT_DESC },
+  { label: t('CRM.SORT.CREATED_AT_ASC'), value: DEAL_SORTS.CREATED_AT_ASC },
+  { label: t('CRM.SORT.VALUE_DESC'), value: DEAL_SORTS.VALUE_DESC },
+  { label: t('CRM.SORT.VALUE_ASC'), value: DEAL_SORTS.VALUE_ASC },
+  { label: t('CRM.SORT.MANUAL'), value: DEAL_SORTS.MANUAL },
 ]);
 
 const activeLabel = computed(

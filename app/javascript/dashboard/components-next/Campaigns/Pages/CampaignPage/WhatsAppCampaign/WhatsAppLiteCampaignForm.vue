@@ -3,13 +3,16 @@ import { reactive, computed, watch, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useVuelidate } from '@vuelidate/core';
 import { required, minLength, requiredIf } from '@vuelidate/validators';
+import { CAMPAIGN_LEAD_SCOPES } from 'shared/constants/campaign';
 import { useMapGetter } from 'dashboard/composables/store';
+import { useAdmin } from 'dashboard/composables/useAdmin';
 import CampaignsAPI from 'dashboard/api/campaigns';
 
 import Input from 'dashboard/components-next/input/Input.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
+import CampaignLeadScope from 'dashboard/components-next/Campaigns/CampaignLeadScope.vue';
 import CampaignStageSelect from 'dashboard/components-next/Campaigns/CampaignStageSelect.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
@@ -17,6 +20,8 @@ import Switch from 'dashboard/components-next/switch/Switch.vue';
 const emit = defineEmits(['submit', 'cancel']);
 
 const { t } = useI18n();
+const { isAdmin } = useAdmin();
+const currentUserId = useMapGetter('getCurrentUserID');
 
 const formState = {
   uiFlags: useMapGetter('campaigns/getUIFlags'),
@@ -32,6 +37,10 @@ const getInitialState = () => ({
   selectedAudience: [],
   selectedStages: [],
   targetType: 'contacts',
+  // Agents start on their own leads, so a campaign only reaches everyone on purpose.
+  leadScope: isAdmin.value
+    ? CAMPAIGN_LEAD_SCOPES.ALL
+    : CAMPAIGN_LEAD_SCOPES.OWN,
   isScheduled: false,
   file: null,
   attachmentFileType: 'file',
@@ -40,6 +49,10 @@ const getInitialState = () => ({
 });
 
 const state = reactive(getInitialState());
+
+const onlyOwnLeads = computed(
+  () => state.leadScope === CAMPAIGN_LEAD_SCOPES.OWN
+);
 
 const audienceEstimate = ref(0);
 const isLoadingEstimate = ref(false);
@@ -132,6 +145,7 @@ watch(
     state.selectedStages,
     state.inboxId,
     state.targetType,
+    state.leadScope,
   ],
   () => {
     if (estimateTimeout) clearTimeout(estimateTimeout);
@@ -150,6 +164,7 @@ watch(
           targetType: state.targetType,
           labelIds: state.selectedAudience,
           stageIds: state.selectedStages,
+          assigneeId: onlyOwnLeads.value ? currentUserId.value : null,
         });
         audienceEstimate.value = response.data.count;
       } catch {
@@ -162,10 +177,12 @@ watch(
   { deep: true }
 );
 
+// The server fills in the agent of the Assignee entry.
 const audienceEntries = () => [
   { type: 'Target', value: state.targetType },
   ...state.selectedAudience.map(id => ({ id, type: 'Label' })),
   ...state.selectedStages.map(id => ({ id, type: 'Stage' })),
+  ...(onlyOwnLeads.value ? [{ type: 'Assignee' }] : []),
 ];
 
 const prepareCampaignDetails = () => {
@@ -297,6 +314,8 @@ const handleSubmit = async () => {
         {{ t('CAMPAIGN.WHATSAPP_LITE.CREATE.FORM.STAGES.HINT') }}
       </p>
     </div>
+
+    <CampaignLeadScope v-model="state.leadScope" />
 
     <div
       v-if="audienceEstimate > 0"

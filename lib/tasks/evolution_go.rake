@@ -113,6 +113,7 @@ namespace :evolution_go do
     # the target holds none with the same key.
     guarded = {
       'conversation_participants' => %w[user_id],
+      'conversation_pins' => %w[user_id],
       'mentions' => %w[user_id],
       'conversation_deals' => %w[deal_id],
       'conversation_message_sequences' => %w[message_sequence_id],

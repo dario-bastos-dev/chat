@@ -48,6 +48,13 @@ const GO_TO_COMMANDS = [
     routeName: 'conversation_participating',
   },
   {
+    id: 'goto_pinned',
+    title: 'COMMAND_BAR.COMMANDS.GO_TO_PINNED',
+    section: SECTION_GENERAL,
+    icon: 'i-lucide-pin',
+    routeName: 'conversation_pinned',
+  },
+  {
     id: 'goto_unattended',
     title: 'COMMAND_BAR.COMMANDS.GO_TO_UNATTENDED',
     section: SECTION_GENERAL,

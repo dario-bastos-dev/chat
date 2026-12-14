@@ -71,6 +71,47 @@ describe Campaigns::AudienceResolver do
 
       expect(resolver(stage_ids: [other_stage.id]).contacts).to be_empty
     end
+
+    context 'when limited to the leads of one agent' do
+      let(:agent) { create(:user, account: account) }
+      let(:colleague) { create(:user, account: account) }
+
+      it 'reaches only contacts whose deal in the selected stage is assigned to the agent' do
+        create(:deal, account: account, contact: vip_without_deal, pipeline: pipeline, stage: proposal, assignee: agent)
+        create(:deal, account: account, pipeline: pipeline, stage: proposal, assignee: colleague)
+
+        expect(resolver(stage_ids: [proposal.id], assignee_id: agent.id).contacts).to contain_exactly(vip_without_deal)
+      end
+
+      it 'requires the same deal to be in the stage and assigned to the agent' do
+        create(:deal, account: account, contact: regular_in_proposal, pipeline: pipeline, stage: negotiation, assignee: agent)
+
+        expect(resolver(stage_ids: [proposal.id], assignee_id: agent.id).contacts).to be_empty
+      end
+
+      it 'reaches a closed deal of the agent when its stage is selected' do
+        create(:deal, account: account, contact: vip_without_deal, pipeline: pipeline, stage: won, assignee: agent)
+
+        expect(resolver(stage_ids: [won.id], assignee_id: agent.id).contacts).to contain_exactly(vip_without_deal)
+      end
+
+      it 'reaches only labeled contacts with an open deal of the agent when no stage is selected' do
+        closed_lead = create(:contact, account: account)
+        colleague_lead = create(:contact, account: account)
+        [closed_lead, colleague_lead].each { |contact| contact.update_labels([vip.title]) }
+        create(:deal, account: account, contact: vip_without_deal, pipeline: pipeline, stage: proposal, assignee: agent)
+        create(:deal, account: account, contact: closed_lead, pipeline: pipeline, stage: won, assignee: agent)
+        create(:deal, account: account, contact: colleague_lead, pipeline: pipeline, stage: proposal, assignee: colleague)
+
+        expect(resolver(label_ids: [vip.id], assignee_id: agent.id).contacts).to contain_exactly(vip_without_deal)
+      end
+
+      it 'still reaches nobody when neither labels nor stages are selected' do
+        create(:deal, account: account, pipeline: pipeline, stage: proposal, assignee: agent)
+
+        expect(resolver(assignee_id: agent.id).contacts).to be_empty
+      end
+    end
   end
 
   describe '#conversations' do
@@ -93,6 +134,15 @@ describe Campaigns::AudienceResolver do
       expect(resolver(target_type: 'conversations', label_ids: [vip.id], stage_ids: [proposal.id]).recipients)
         .to contain_exactly(vip_open_in_proposal)
     end
+
+    it 'follows the owner of the deal instead of the owner of the conversation' do
+      agent = create(:user, account: account)
+      vip_in_proposal.deals.first.update!(assignee: agent)
+      open_in_proposal.update!(assignee: agent)
+
+      expect(resolver(target_type: 'conversations', stage_ids: [proposal.id], assignee_id: agent.id).recipients)
+        .to contain_exactly(vip_open_in_proposal)
+    end
   end
 
   describe '.for_campaign' do
@@ -103,6 +153,19 @@ describe Campaigns::AudienceResolver do
                                               { type: 'Stage', id: proposal.id }])
 
       expect(described_class.for_campaign(campaign.reload).recipients).to contain_exactly(vip_in_proposal)
+    end
+
+    it 'follows a lead to its new owner until the campaign is sent' do
+      agent = create(:user, account: account)
+      deal = vip_in_proposal.deals.first
+      deal.update!(assignee: agent)
+      campaign = create(:campaign, account: account, inbox: create(:inbox, account: account),
+                                   audience: [{ type: 'Stage', id: proposal.id }, { type: 'Assignee', id: agent.id }])
+      expect(described_class.for_campaign(campaign.reload).recipients).to contain_exactly(vip_in_proposal)
+
+      deal.update!(assignee: create(:user, account: account))
+
+      expect(described_class.for_campaign(campaign).recipients).to be_empty
     end
   end
 end

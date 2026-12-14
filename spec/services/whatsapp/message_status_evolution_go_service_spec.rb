@@ -41,6 +41,50 @@ describe Whatsapp::MessageStatusEvolutionGoService do
     end
   end
 
+  describe "'Delivered' receipt for a send Evolution GO did not answer in time" do
+    let(:state) { 'Delivered' }
+    let(:is_from_me) { true }
+    let!(:message) do
+      create(:message, conversation: conversation, message_type: :outgoing, status: :failed,
+                       external_error: I18n.t('errors.whatsapp.evolution_go.send_timeout'), source_id: 'wamid-out-2')
+    end
+
+    it 'marks the message as delivered and clears the warning' do
+      service.perform
+
+      expect(message.reload.status).to eq('delivered')
+      expect(message.external_error).to be_nil
+    end
+  end
+
+  describe "'Read' receipt for a send Evolution GO did not answer in time" do
+    let(:state) { 'Read' }
+    let(:is_from_me) { true }
+    let!(:message) do
+      create(:message, conversation: conversation, message_type: :outgoing, status: :failed,
+                       external_error: I18n.t('errors.whatsapp.evolution_go.send_timeout'), source_id: 'wamid-out-4')
+    end
+
+    it 'marks the message as read even if the delivery receipt never came' do
+      service.perform
+
+      expect(message.reload.status).to eq('read')
+      expect(message.external_error).to be_nil
+    end
+  end
+
+  describe "'Delivered' receipt for a greeting" do
+    let(:state) { 'Delivered' }
+    let(:is_from_me) { true }
+    let!(:message) { create(:message, conversation: conversation, message_type: :template, status: :sent, source_id: 'wamid-out-3') }
+
+    it 'marks the greeting as delivered like any other reply' do
+      service.perform
+
+      expect(message.reload.status).to eq('delivered')
+    end
+  end
+
   describe "'Read' receipt for the contact's own message (agent read it on their phone)" do
     let(:state) { 'Read' }
     let(:is_from_me) { false }

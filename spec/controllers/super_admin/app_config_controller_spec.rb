@@ -21,6 +21,14 @@ RSpec.describe 'Super Admin Application Config API', type: :request do
         expect(response.body).to include(config.value)
       end
 
+      it 'keeps browsers from filling secret settings with the saved login' do
+        sign_in(super_admin, scope: :super_admin)
+        get '/super_admin/app_config?config=general'
+
+        page = Nokogiri::HTML(response.body)
+        expect(page.at_css('#app_config_FIREBASE_CREDENTIALS')['autocomplete']).to eq('new-password')
+      end
+
       it 'shows the MCP server settings page' do
         sign_in(super_admin, scope: :super_admin)
         get '/super_admin/app_config?config=mcp'
@@ -52,6 +60,17 @@ RSpec.describe 'Super Admin Application Config API', type: :request do
 
         config = GlobalConfig.get('FB_APP_ID')
         expect(config['FB_APP_ID']).to eq('FB_APP_ID')
+      end
+
+      it 'saves the attachment size limit' do
+        create(:installation_config, name: 'MAXIMUM_FILE_UPLOAD_SIZE', value: 40)
+        expect(GlobalConfig.get_value('MAXIMUM_FILE_UPLOAD_SIZE')).to eq(40)
+
+        sign_in(super_admin, scope: :super_admin)
+        post '/super_admin/app_config?config=general', params: { app_config: { MAXIMUM_FILE_UPLOAD_SIZE: '64' } }
+
+        expect(response).to redirect_to(super_admin_app_config_path(config: 'general'))
+        expect(GlobalConfig.get_value('MAXIMUM_FILE_UPLOAD_SIZE')).to eq('64')
       end
 
       it 'saves the MCP server settings' do

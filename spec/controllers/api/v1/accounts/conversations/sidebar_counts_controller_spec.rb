@@ -28,7 +28,7 @@ RSpec.describe 'Conversation sidebar counts API', type: :request do
 
         expect(response).to have_http_status(:success)
         expect(response.parsed_body['payload']).to eq(
-          'all_count' => 1, 'mentions_count' => 0, 'participating_count' => 0, 'unattended_count' => 1
+          'all_count' => 1, 'mentions_count' => 0, 'participating_count' => 0, 'unattended_count' => 1, 'pinned_count' => 0
         )
       end
     end

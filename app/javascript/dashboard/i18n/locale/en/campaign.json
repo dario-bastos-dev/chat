@@ -390,7 +390,8 @@
           "TARGET_TYPE": {
             "LABEL": "Send to:",
             "CONTACTS": "Contacts",
-            "CONVERSATIONS": "Conversations"
+            "CONVERSATIONS": "Conversations",
+            "LOCKED": "The target cannot change after the campaign has started sending: whoever was already reached would get it again."
           },
           "CADENCE_INTERVAL": {
             "LABEL": "Interval between sends (seconds)",
@@ -508,12 +509,28 @@
         }
       }
     },
+    "LEAD_SCOPE": {
+      "LABEL": "Which leads:",
+      "OWN": "Only my leads",
+      "ALL": "All leads",
+      "HINT": "My leads are the contacts with a deal assigned to you. With CRM stages selected, that deal must be in one of them; otherwise it must be open. Both options follow the selected labels and stages.",
+      "OWNED_BY": "Only {name}'s leads",
+      "OWNED_BY_HINT": "These leads are the contacts with a deal assigned to {name}. With CRM stages selected, that deal must be in one of them; otherwise it must be open. Both options follow the selected labels and stages.",
+      "OTHER_AGENT": "another agent"
+    },
     "STATUS": {
       "PAUSED": "Paused",
       "RESUMED": "Campaign resumed successfully",
       "RESUME_ERROR": "Error resuming campaign",
       "STOPPED": "Campaign stopped successfully",
-      "STOP_ERROR": "Error stopping campaign"
+      "STOP_ERROR": "Error stopping campaign",
+      "PAUSE_SUCCESS": "Campaign paused. A message already on its way may still be sent.",
+      "PAUSE_ERROR": "Error pausing campaign",
+      "ACTIONS": {
+        "PAUSE": "Pause",
+        "RESUME": "Resume",
+        "STOP": "Stop"
+      }
     },
     "CONFIRM_DELETE": {
       "TITLE": "Are you sure to delete?",

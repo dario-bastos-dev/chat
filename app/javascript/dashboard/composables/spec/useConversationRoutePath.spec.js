@@ -68,6 +68,14 @@ describe('useConversationRoutePath', () => {
       );
     });
 
+    it('keeps the pinned context', () => {
+      mockRoute.name = 'conversation_through_pinned';
+      const { buildConversationPath } = useConversationRoutePath();
+      expect(buildConversationPath(5)).toBe(
+        '/app/accounts/1/pinned/conversations/5'
+      );
+    });
+
     it('keeps the participating context', () => {
       mockRoute.name = 'conversation_through_participating';
       const { buildConversationPath } = useConversationRoutePath();
@@ -130,6 +138,14 @@ describe('useConversationRoutePath', () => {
       const { buildConversationListPath } = useConversationRoutePath();
       expect(buildConversationListPath()).toBe(
         '/app/accounts/1/mentions/conversations'
+      );
+    });
+
+    it('keeps the pinned context', () => {
+      mockRoute.name = 'conversation_pinned';
+      const { buildConversationListPath } = useConversationRoutePath();
+      expect(buildConversationListPath()).toBe(
+        '/app/accounts/1/pinned/conversations'
       );
     });
 

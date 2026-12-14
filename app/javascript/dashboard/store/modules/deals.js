@@ -2,9 +2,19 @@ import * as MutationHelpers from 'shared/helpers/vuex/mutationHelpers';
 import types from '../mutation-types';
 import DealsAPI from '../../api/deals';
 import PipelinesAPI from '../../api/pipelines';
-import { compareDeals } from '../../helper/dealSort';
+import { compareDeals, DEAL_SORTS } from '../../helper/dealSort';
 
 const DEALS_PER_STAGE = 20;
+// Espelha PipelinesController::MAX_DEALS_PER_STAGE.
+const MAX_DEALS_PER_STAGE = 100;
+
+// Quantos negocios por etapa pedir numa recarga em tempo real: o bastante para
+// a coluna que mais carregou continuar com todas as paginas que ja tinha.
+const loadedPageSize = stages => {
+  const deepest = Math.max(0, ...stages.map(stage => stage.deals.length));
+  const pages = Math.max(1, Math.ceil(deepest / DEALS_PER_STAGE));
+  return Math.min(pages * DEALS_PER_STAGE, MAX_DEALS_PER_STAGE);
+};
 
 export const state = {
   records: [],
@@ -110,17 +120,25 @@ export const actions = {
       }
       return response.data;
     } catch (error) {
-      // Ignore error
+      // Quem chama trata a falta de resposta; o erro nao sobe.
+      return undefined;
     } finally {
       commit(types.SET_DEALS_UI_FLAG, { isFetching: false });
     }
   },
 
-  fetchBoard: async function fetchBoard({ commit }, { pipelineId, filters = {} }) {
+  // `keepLoaded` e para recargas em tempo real: sem ele, quem rolou uma coluna
+  // e carregou mais paginas a veria voltar para a primeira a cada aviso.
+  fetchBoard: async function fetchBoard(
+    { commit, state: _state },
+    { pipelineId, filters = {}, keepLoaded = false }
+  ) {
     commit(types.SET_DEALS_UI_FLAG, { isFetching: true });
     try {
       const response = await PipelinesAPI.board(pipelineId, {
-        per_stage: DEALS_PER_STAGE,
+        per_stage: keepLoaded
+          ? loadedPageSize(_state.board.stages)
+          : DEALS_PER_STAGE,
         ...filters,
       });
       commit(types.SET_DEAL_BOARD, response.data);
@@ -217,16 +235,16 @@ export const actions = {
     }
   },
 
-  // A ordem da coluna vem da data, entao o card e reposicionado pela ordenacao
-  // do board e nao pelo indice em que foi solto.
+  // Na ordem manual o card fica onde foi solto, entre os vizinhos enviados ao
+  // servidor; nas outras ordens ele e reposicionado pela ordenacao do board.
   move: async function moveDeal(
-    { commit, getters },
-    { id, fromStageId, stageId, sort }
+    { commit, getters: dealGetters },
+    { id, fromStageId, stageId, sort, previousDealId = null, nextDealId = null }
   ) {
     commit(types.SET_DEALS_UI_FLAG, { isMoving: true });
 
     // Optimistic Update: atualiza localmente no Vuex para evitar o efeito "ioiô" no Kanban
-    const deal = getters.getDealById(id);
+    const deal = dealGetters.getDealById(id);
     if (deal) {
       const optimisticDeal = {
         ...deal,
@@ -240,10 +258,14 @@ export const actions = {
       fromStageId,
       toStageId: stageId,
       sort,
+      previousDealId,
     });
 
     try {
-      const response = await DealsAPI.move(id, stageId);
+      const response = await DealsAPI.move(id, stageId, {
+        previousDealId,
+        nextDealId,
+      });
       commit(types.EDIT_DEAL, response.data);
       return response.data;
     } catch (error) {
@@ -364,7 +386,10 @@ export const mutations = {
   // mutation roda, entao a etapa de origem vem do evento do drag: deduzi-la de
   // onde o card esta faria a coluna de destino descontar e recontar o proprio
   // card, e a de origem nunca perderia.
-  [types.MOVE_DEAL_ON_BOARD](_state, { dealId, fromStageId, toStageId, sort }) {
+  [types.MOVE_DEAL_ON_BOARD](
+    _state,
+    { dealId, fromStageId, toStageId, sort, previousDealId = null }
+  ) {
     const source = _state.board.stages.find(stage => stage.id === fromStageId);
     const target = _state.board.stages.find(stage => stage.id === toStageId);
     if (!target) return;
@@ -377,20 +402,33 @@ export const mutations = {
     });
     if (!moved) return;
 
+    const changedStage = source !== target;
     const value = Number(moved.value || 0);
-    if (source && source !== target) {
+    if (source && changedStage) {
       source.total_count = Math.max((source.total_count || 1) - 1, 0);
       source.total_value = Number(source.total_value || 0) - value;
       target.total_count = (target.total_count || 0) + 1;
       target.total_value = Number(target.total_value || 0) + value;
     }
 
+    // Mudar de etapa conta como atividade no servidor; reordenar, nao.
     const updated = {
       ...moved,
       stage_id: toStageId,
       stage: { ...moved.stage, id: toStageId },
+      ...(changedStage && { last_activity_at: new Date().toISOString() }),
     };
-    target.deals = [...target.deals, updated].sort(compareDeals(sort));
+
+    if (sort !== DEAL_SORTS.MANUAL) {
+      target.deals = [...target.deals, updated].sort(compareDeals(sort));
+      return;
+    }
+
+    // Sem vizinho de cima o card vai para o topo, como no servidor.
+    const previousIndex = target.deals.findIndex(
+      deal => deal.id === previousDealId
+    );
+    target.deals.splice(previousIndex + 1, 0, updated);
   },
 
   [types.REMOVE_DEAL_FROM_BOARD](_state, dealId) {
@@ -400,7 +438,8 @@ export const mutations = {
 
       const [removed] = stage.deals.splice(index, 1);
       stage.total_count = Math.max((stage.total_count || 1) - 1, 0);
-      stage.total_value = Number(stage.total_value || 0) - Number(removed.value || 0);
+      stage.total_value =
+        Number(stage.total_value || 0) - Number(removed.value || 0);
     });
   },
 

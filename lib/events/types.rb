@@ -79,5 +79,7 @@ module Events::Types
   DEAL_WON = 'deal.won'
   DEAL_LOST = 'deal.lost'
   DEAL_ROTTING = 'deal.rotting'
+  # So para o Kanban (ActionCable): mensagens mudaram a atividade de negocios abertos.
+  DEAL_ACTIVITY = 'deal.activity'
   COPILOT_MESSAGE_UPDATED = 'copilot.message.updated'
 end

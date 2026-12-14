@@ -48,6 +48,7 @@ import WhatsappFlowResponseBubble from './bubbles/WhatsappFlowResponse.vue';
 import WhatsappReferral from './bubbles/Text/WhatsappReferral.vue';
 
 import MessageError from './MessageError.vue';
+import MessageReactions from './MessageReactions.vue';
 import ForwardEmailPanel from './forward/ForwardEmailPanel.vue';
 import ForwardedEmailBanner from './forward/ForwardedEmailBanner.vue';
 import ContextMenu from 'dashboard/modules/conversations/components/MessageContextMenu.vue';
@@ -297,14 +298,25 @@ const gridClass = computed(() => {
   return map[orientation.value];
 });
 
+// A reaction can still arrive after the message was deleted; a deleted bubble shows none.
+const reactions = computed(() => {
+  if (props.contentAttributes?.deleted) return [];
+
+  return props.contentAttributes?.reactions || [];
+});
+
+// The reactions row only exists when there is something to show, so other messages keep their layout.
 const gridTemplate = computed(() => {
+  const reactionsRow = reactions.value.length > 0;
   const map = {
     [ORIENTATION.LEFT]: `
       "bubble"
+      ${reactionsRow ? '"reactions"' : ''}
       "meta"
     `,
     [ORIENTATION.RIGHT]: `
       "bubble avatar"
+      ${reactionsRow ? '"reactions spacer"' : ''}
       "meta spacer"
     `,
   };
@@ -434,13 +446,16 @@ const isEvolutionGoInbox = computed(
     inbox.value.provider === 'evolution_go'
 );
 
+const isFailedOrProcessing = computed(
+  () =>
+    props.status === MESSAGE_STATUS.FAILED ||
+    props.status === MESSAGE_STATUS.PROGRESS
+);
+
 // Mirrors Messages::EditService: only a delivered plain text sent through Evolution GO, while
 // WhatsApp still accepts edits.
 const canEditMessage = computed(() => {
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
-  const isFailedOrProcessing =
-    props.status === MESSAGE_STATUS.FAILED ||
-    props.status === MESSAGE_STATUS.PROGRESS;
   const isWithinEditWindow =
     contextMenuOpenedAt.value - props.createdAt < EDIT_WINDOW_IN_SECONDS;
 
@@ -452,9 +467,26 @@ const canEditMessage = computed(() => {
     !!props.content &&
     !hasAttachments &&
     !!props.sourceId &&
-    !isFailedOrProcessing &&
+    !isFailedOrProcessing.value &&
     !isMessageDeleted.value &&
     isWithinEditWindow
+  );
+});
+
+// Mirrors Messages::ReactService: any message WhatsApp delivered through Evolution GO.
+const canReactToMessage = computed(() => {
+  const isChatMessage = [
+    MESSAGE_TYPES.INCOMING,
+    MESSAGE_TYPES.OUTGOING,
+  ].includes(props.messageType);
+
+  return (
+    isEvolutionGoInbox.value &&
+    isChatMessage &&
+    !props.private &&
+    !!props.sourceId &&
+    !isFailedOrProcessing.value &&
+    !isMessageDeleted.value
   );
 });
 
@@ -463,32 +495,30 @@ const contextMenuEnabledOptions = computed(() => {
   const hasAttachments = !!(props.attachments && props.attachments.length > 0);
 
   const isOutgoing = props.messageType === MESSAGE_TYPES.OUTGOING;
-  const isFailedOrProcessing =
-    props.status === MESSAGE_STATUS.FAILED ||
-    props.status === MESSAGE_STATUS.PROGRESS;
 
   return {
     copy: hasText,
     edit: canEditMessage.value,
+    react: canReactToMessage.value,
     delete:
       (hasText || hasAttachments) &&
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value,
     cannedResponse: isOutgoing && hasText && !isMessageDeleted.value,
-    copyLink: !isFailedOrProcessing,
+    copyLink: !isFailedOrProcessing.value,
     translate:
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value &&
       hasText &&
       !isAutoTranslated.value,
     replyTo:
       !props.private &&
       props.inboxSupportsReplyTo.outgoing &&
-      !isFailedOrProcessing,
+      !isFailedOrProcessing.value,
     forwardEmail:
       props.isEmailInbox &&
       !props.private &&
-      !isFailedOrProcessing &&
+      !isFailedOrProcessing.value &&
       !isMessageDeleted.value,
     report:
       isOnChatwootCloud.value &&
@@ -691,6 +721,15 @@ provideMessageContext({
         <ForwardedEmailBanner v-if="isForwardedEmail" />
         <Component :is="componentToRender" />
       </div>
+      <MessageReactions
+        v-if="reactions.length"
+        :reactions="reactions"
+        class="[grid-area:reactions] -mt-1"
+        :class="{
+          'ltr:ml-8 rtl:mr-8 justify-end': orientation === ORIENTATION.RIGHT,
+          'ltr:mr-8 rtl:ml-8': orientation === ORIENTATION.LEFT,
+        }"
+      />
       <MessageError
         v-if="contentAttributes.externalError"
         class="[grid-area:meta]"

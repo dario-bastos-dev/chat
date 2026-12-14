@@ -146,6 +146,14 @@ const getters = {
       return applyPageFilters(conversation, activeFilters);
     });
   },
+  getPinnedChats: (_state, _, __, rootGetters) => activeFilters => {
+    const pinnedIds = rootGetters['conversationPins/getPinnedIds'];
+    return _state.allConversations.filter(
+      conversation =>
+        pinnedIds.includes(conversation.id) &&
+        applyPageFilters(conversation, activeFilters)
+    );
+  },
   getAllStatusChats: (_state, _, __, rootGetters) => activeFilters => {
     const currentUser = rootGetters.getCurrentUser;
     const currentUserId = rootGetters.getCurrentUser.id;

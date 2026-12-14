@@ -231,5 +231,28 @@ export default {
         conversationType: 'participating',
       }),
     },
+    {
+      path: frontendURL('accounts/:accountId/pinned/conversations'),
+      name: 'conversation_pinned',
+      meta: {
+        permissions: CONVERSATION_PERMISSIONS,
+      },
+      component: ConversationView,
+      props: () => ({ conversationType: 'pinned' }),
+    },
+    {
+      path: frontendURL(
+        'accounts/:accountId/pinned/conversations/:conversationId'
+      ),
+      name: 'conversation_through_pinned',
+      meta: {
+        permissions: CONVERSATION_PERMISSIONS,
+      },
+      component: ConversationView,
+      props: route => ({
+        conversationId: route.params.conversationId,
+        conversationType: 'pinned',
+      }),
+    },
   ],
 };

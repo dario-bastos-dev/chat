@@ -154,12 +154,12 @@ class ActionCableListener < BaseListener
 
   def campaign_created(event)
     campaign, account = extract_campaign_and_account(event)
-    broadcast(account, [account_token(account)], CAMPAIGN_CREATED, campaign.push_event_data)
+    broadcast(account, campaign_tokens(account, campaign.created_by_id), CAMPAIGN_CREATED, campaign.push_event_data)
   end
 
   def campaign_updated(event)
     campaign, account = extract_campaign_and_account(event)
-    broadcast(account, [account_token(account)], CAMPAIGN_UPDATED, campaign.push_event_data)
+    broadcast(account, campaign_tokens(account, campaign.created_by_id), CAMPAIGN_UPDATED, campaign.push_event_data)
   end
 
   def campaign_deleted(event)
@@ -167,7 +167,7 @@ class ActionCableListener < BaseListener
     account = Account.find_by(id: campaign_data[:account_id])
     return if account.blank?
 
-    broadcast(account, [account_token(account)], CAMPAIGN_DELETED, campaign_data)
+    broadcast(account, campaign_tokens(account, campaign_data[:created_by_id]), CAMPAIGN_DELETED, campaign_data)
   end
 
   # CRM: mantem o Kanban de agentes diferentes em sincronia. Sem isso, dois
@@ -269,6 +269,12 @@ class ActionCableListener < BaseListener
   def extract_campaign_and_account(event)
     campaign = event.data[:campaign]
     [campaign, campaign.account]
+  end
+
+  # Like the campaign list: an agent only hears about the campaigns they created, administrators about all of them.
+  def campaign_tokens(account, created_by_id)
+    owner_tokens = account.users.where(id: created_by_id).pluck(:pubsub_token)
+    (owner_tokens + account.administrators.pluck(:pubsub_token)).uniq
   end
 
   # A verified session also reaches the contact's other verified sessions, in any inbox that still exists

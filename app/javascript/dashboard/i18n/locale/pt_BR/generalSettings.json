@@ -214,6 +214,7 @@
     "COMMANDS": {
       "GO_TO_MY_INBOX": "Ir para Minha Caixa de Entrada",
       "GO_TO_CONVERSATION_DASHBOARD": "Ir para Painel de Conversação",
+      "GO_TO_PINNED": "Ir para Conversas Fixadas",
       "GO_TO_CONTACTS_DASHBOARD": "Ir para Painel de Contatos",
       "GO_TO_CAPTAIN": "Ir para o Captain",
       "GO_TO_CALLS_DASHBOARD": "Ir para o Painel de Chamadas",

@@ -11,6 +11,7 @@ import {
   isOnMentionsView,
   isOnParticipatingView,
   isOnUnattendedView,
+  isOnPinnedView,
   isOnFoldersView,
 } from './helpers/actionHelpers';
 import messageReadActions from './actions/messageReadActions';
@@ -514,6 +515,18 @@ const actions = {
     commit(types.ADD_MESSAGE, data);
   },
 
+  reactToMessage: async (
+    { commit },
+    { conversationId, messageId, reaction }
+  ) => {
+    const { data } = await MessageApi.react(
+      conversationId,
+      messageId,
+      reaction
+    );
+    commit(types.ADD_MESSAGE, data);
+  },
+
   deleteConversation: async ({ commit, dispatch }, conversationId) => {
     try {
       await ConversationApi.delete(conversationId);
@@ -539,6 +552,7 @@ const actions = {
       !isOnMentionsView(rootState) &&
       !isOnParticipatingView(rootState) &&
       !isOnUnattendedView(rootState) &&
+      !isOnPinnedView(rootState) &&
       isMatchingInboxFilter
     ) {
       commit(types.ADD_CONVERSATION, conversation);

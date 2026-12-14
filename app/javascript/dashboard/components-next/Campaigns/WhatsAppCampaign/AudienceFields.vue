@@ -20,6 +20,10 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  isLimitedToOneAgent: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const audienceIds = defineModel({ type: Array, default: () => [] });
@@ -143,8 +147,11 @@ watch(
   </div>
 
   <div v-if="selectedLabels.length" class="flex flex-col">
-    <!-- With stages selected the label union is no longer the audience; the page estimate covers it. -->
-    <span v-if="!hasStages" class="mb-3 text-body-main text-n-slate-11">
+    <!-- Stages and the leads of one agent narrow the label union; the page estimate covers them. -->
+    <span
+      v-if="!hasStages && !isLimitedToOneAgent"
+      class="mb-3 text-body-main text-n-slate-11"
+    >
       {{
         t('CAMPAIGN.WHATSAPP.FORM.AUDIENCE.SELECTED_COUNT', {
           count: totalContacts,

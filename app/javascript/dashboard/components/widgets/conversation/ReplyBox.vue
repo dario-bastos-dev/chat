@@ -197,6 +197,7 @@ export default {
       newConversationModalActive: false,
       showArticleSearchPopover: false,
       hasRecordedAudio: false,
+      recordingId: 0,
       copilotAcceptedMessages: {},
       isQuoteRemoved: false,
     };
@@ -362,7 +363,8 @@ export default {
     isReplyButtonDisabled() {
       if (this.isEditorDisabled) return true;
       if (this.isATwitterInbox) return true;
-      if (this.hasAttachments || this.hasRecordedAudio) return false;
+      if (this.hasUnattachedRecording) return true;
+      if (this.hasAttachments) return false;
 
       return (
         this.isMessageEmpty ||
@@ -453,6 +455,12 @@ export default {
     },
     hasAttachments() {
       return this.attachedFiles.length;
+    },
+    hasUnattachedRecording() {
+      return (
+        this.hasRecordedAudio &&
+        !this.attachedFiles.some(file => file.isVoiceMessage)
+      );
     },
     showAudioRecorder() {
       return !this.isOnPrivateNote && this.showFileUpload;
@@ -1197,12 +1205,26 @@ export default {
         isPrivate,
       });
     },
+    // Uploads and file reads are async. By the time they finish, the agent may have changed
+    // conversation, switched between reply and private note, or discarded the recording.
+    createStaleUploadCheck(file) {
+      const conversationId = this.currentChat.id;
+      const { isOnPrivateNote, recordingId } = this;
+
+      return () =>
+        this.currentChat.id !== conversationId ||
+        this.isOnPrivateNote !== isOnPrivateNote ||
+        (file.isVoiceMessage && this.recordingId !== recordingId);
+    },
     attachFile({ blob, file }) {
       if (!this.showFileUpload && !this.isOnPrivateNote) return;
 
+      const isStale = this.createStaleUploadCheck(file);
       const reader = new FileReader();
       reader.readAsDataURL(file.file);
       reader.onloadend = () => {
+        if (isStale()) return;
+
         this.attachedFiles.push({
           currentChatId: this.currentChat.id,
           resource: blob || file,
@@ -1408,6 +1430,7 @@ export default {
       this.isRecordingAudio = false;
       this.recordingAudioState = '';
       this.hasRecordedAudio = false;
+      this.recordingId += 1;
       // Only clear the recorded audio when we click toggle button.
       this.attachedFiles = this.attachedFiles.filter(
         file => !file?.isVoiceMessage

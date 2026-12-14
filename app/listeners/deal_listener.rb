@@ -1,4 +1,7 @@
 class DealListener < BaseListener
+  # Janela do aviso de atividade para o Kanban: uma por conta, no maximo.
+  BOARD_ACTIVITY_WINDOW = 3.seconds
+
   def conversation_created(event)
     conversation = event.data[:conversation]
     contact = conversation.contact
@@ -16,10 +19,11 @@ class DealListener < BaseListener
     message = event.data[:message]
     deals = message.conversation.deals.open_deals
 
-    deals.update_all(
+    updated = deals.update_all(
       last_activity_at: message.created_at,
       custom_attributes: Arel.sql("custom_attributes || '{\"is_rotting\": false}'::jsonb")
     )
+    notify_board_activity(message.account) if updated.positive?
   end
 
   def conversation_resolved(event)
@@ -86,5 +90,17 @@ class DealListener < BaseListener
     )
   rescue StandardError => e
     Rails.logger.error("DealListener: Failed to create #{status} activity for deal #{deal.id}: #{e.message}")
+  end
+
+  # O update_all acima nao gera deal.updated, e o Kanban ordenado por atividade
+  # precisa saber que a ordem mudou. O primeiro negocio movimentado na janela
+  # agenda o aviso para o fim dela, de modo que o refetch ja inclui todas as
+  # mensagens do periodo, e as demais nao agendam outro.
+  def notify_board_activity(account)
+    key = format(Redis::RedisKeys::DEAL_BOARD_ACTIVITY, account_id: account.id)
+    return unless Redis::Alfred.set(key, 1, nx: true, ex: BOARD_ACTIVITY_WINDOW.to_i)
+
+    ActionCableBroadcastJob.set(wait: BOARD_ACTIVITY_WINDOW)
+                           .perform_later(["account_#{account.id}"], Events::Types::DEAL_ACTIVITY, { account_id: account.id })
   end
 end

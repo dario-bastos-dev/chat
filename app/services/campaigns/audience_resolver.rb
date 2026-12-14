@@ -6,8 +6,12 @@
 #
 # A stage always belongs to the contact: the "conversations" target takes the open conversations
 # of the inbox whose contact has a deal in the stage, even when the conversation is not linked to it.
+#
+# An assignee narrows that audience to the leads of one agent and never makes an audience on its own.
+# A contact has no owner, so the lead belongs to whoever is assigned to its deal, for both targets:
+# the same deal must be in the selected stages, or be open when no stage is selected.
 class Campaigns::AudienceResolver
-  pattr_initialize [:account!, :inbox_id, :target_type, :label_ids, :stage_ids]
+  pattr_initialize [:account!, :inbox_id, :target_type, :label_ids, :stage_ids, :assignee_id]
 
   def self.for_campaign(campaign)
     new(
@@ -15,7 +19,8 @@ class Campaigns::AudienceResolver
       inbox_id: campaign.inbox_id,
       target_type: campaign.audience_target_type,
       label_ids: campaign.audience_ids('Label'),
-      stage_ids: campaign.audience_ids('Stage')
+      stage_ids: campaign.audience_ids('Stage'),
+      assignee_id: campaign.audience_assignee_id
     )
   end
 
@@ -43,7 +48,7 @@ class Campaigns::AudienceResolver
     # Deleted labels leave an empty title list, and tagged_with([]) returns none: the audience
     # shrinks instead of widening to every contact in the stages.
     scope = scope.tagged_with(label_titles, any: true) if label_ids.present?
-    scope = scope.where(contact_column => contacts_in_stages) if stage_ids.present?
+    scope = scope.where(contact_column => deals.select(:contact_id)) if stage_ids.present? || assignee_id.present?
     scope
   end
 
@@ -51,9 +56,11 @@ class Campaigns::AudienceResolver
     account.labels.where(id: label_ids).pluck(:title)
   end
 
-  # No deal status filter, so a stage reaches the same deals the CRM board shows in its column, won
-  # and lost ones included.
-  def contacts_in_stages
-    account.deals.where(stage_id: stage_ids).select(:contact_id)
+  # A stage has no deal status filter, so it reaches the same deals the CRM board shows in its
+  # column, won and lost ones included.
+  def deals
+    scope = stage_ids.present? ? account.deals.where(stage_id: stage_ids) : account.deals.open_deals
+    scope = scope.where(assignee_id: assignee_id) if assignee_id.present?
+    scope
   end
 end

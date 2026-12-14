@@ -21,6 +21,7 @@ import ConversationResolveAttributesModal from 'dashboard/components-next/Conver
 import { useUISettings } from 'dashboard/composables/useUISettings';
 import { useAlert } from 'dashboard/composables';
 import { useBulkActions } from 'dashboard/composables/chatlist/useBulkActions';
+import { usePinnedViewFilters } from 'dashboard/composables/chatlist/usePinnedViewFilters';
 import { useFilter } from 'shared/composables/useFilter';
 import { useTrack } from 'dashboard/composables';
 import { useI18n } from 'vue-i18n';
@@ -37,7 +38,6 @@ import { useConversationRequiredAttributes } from 'dashboard/composables/useConv
 
 import { emitter } from 'shared/helpers/mitt';
 import conversationApi from 'dashboard/api/conversations';
-
 
 import wootConstants from 'dashboard/constants/globals';
 import advancedFilterOptions from './widgets/conversation/advancedFilterItems';
@@ -106,6 +106,7 @@ const mineChatsList = useMapGetter('getMineChats');
 const allChatList = useMapGetter('getAllStatusChats');
 const unAssignedChatsList = useMapGetter('getUnAssignedChats');
 const participatingChatsList = useMapGetter('getParticipatingChats');
+const pinnedChatsList = useMapGetter('getPinnedChats');
 const chatListLoading = useMapGetter('getChatListLoadingStatus');
 const activeInbox = useMapGetter('getSelectedInbox');
 const conversationStats = useMapGetter('conversationStats/getStats');
@@ -196,6 +197,18 @@ const assigneeTabItems = computed(() => {
     name: t(`CHAT_LIST.ASSIGNEE_TYPE_TABS.${key}`),
     count: conversationStats.value[countKey] || 0,
   }));
+});
+
+const { syncPinnedViewFilters } = usePinnedViewFilters({
+  activeAssigneeTab,
+  activeStatus,
+  conversationType: computed(() => props.conversationType),
+  assigneeTabItems,
+  statusOutsidePinnedView: computed(
+    () =>
+      uiSettings.value.conversations_filter_by?.status ||
+      wootConstants.STATUS_TYPE.OPEN
+  ),
 });
 
 const showAssigneeInConversationCard = computed(() => {
@@ -301,6 +314,9 @@ const pageTitle = computed(() => {
   if (props.conversationType === wootConstants.CONVERSATION_TYPE.UNATTENDED) {
     return t('CHAT_LIST.UNATTENDED_HEADING');
   }
+  if (props.conversationType === wootConstants.CONVERSATION_TYPE.PINNED) {
+    return t('CHAT_LIST.PINNED_HEADING');
+  }
   if (hasActiveFolders.value) {
     return activeFolder.value.name;
   }
@@ -335,6 +351,12 @@ const conversationList = computed(() => {
     ) {
       localConversationList = filterByAssigneeTab(
         participatingChatsList.value(filters)
+      );
+    } else if (
+      props.conversationType === wootConstants.CONVERSATION_TYPE.PINNED
+    ) {
+      localConversationList = filterByAssigneeTab(
+        pinnedChatsList.value(filters)
       );
     } else if (activeAssigneeTab.value === 'me') {
       localConversationList = [...mineChatsList.value(filters)];
@@ -631,6 +653,10 @@ function resetAndFetchData() {
   if (props.foldersId) {
     return;
   }
+  if (props.conversationType === wootConstants.CONVERSATION_TYPE.PINNED) {
+    // Pins made in another session only show up once the ids are reloaded.
+    store.dispatch('conversationPins/get');
+  }
   fetchConversations();
 }
 
@@ -863,6 +889,7 @@ useEmitter(CMD_MARK_UNREAD, markAsUnread);
 onMounted(() => {
   store.dispatch('setChatListFilters', conversationFilters.value);
   setFiltersFromUISettings();
+  syncPinnedViewFilters();
   store.dispatch('setChatStatusFilter', activeStatus.value);
   store.dispatch('setChatSortFilter', activeSortBy.value);
   if (!applyRouteFilters()) resetAndFetchData();
@@ -871,6 +898,39 @@ onMounted(() => {
     store.dispatch('campaigns/get');
   }
 });
+
+async function exportConversations() {
+  let query = { payload: [] };
+  if (hasActiveFolders.value) {
+    query = activeFolder.value.query;
+  } else if (hasAppliedFilters.value) {
+    query = filterQueryGenerator(appliedFilters.value);
+  } else {
+    query = {
+      assignee_type: conversationFilters.value.assigneeType,
+      status: Object.values(wootConstants.STATUS_TYPE).includes(
+        conversationFilters.value.status
+      )
+        ? conversationFilters.value.status
+        : undefined,
+      sort_by: conversationFilters.value.sortBy,
+      inbox_id: conversationFilters.value.inboxId,
+      team_id: conversationFilters.value.teamId,
+      labels: conversationFilters.value.labels,
+      conversation_type: conversationFilters.value.conversationType,
+    };
+  }
+
+  try {
+    await conversationApi.exportConversations({
+      ...query,
+      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    });
+    useAlert(t('conversations.export.success'));
+  } catch (error) {
+    // Ignore error
+  }
+}
 
 const deleteConversationDialogRef = ref(null);
 const selectedConversationId = ref(null);
@@ -905,35 +965,6 @@ const handleDelete = conversationId => {
   deleteConversationDialogRef.value.open();
 };
 
-async function exportConversations() {
-  let query = { payload: [] };
-  if (hasActiveFolders.value) {
-    query = activeFolder.value.query;
-  } else if (hasAppliedFilters.value) {
-    query = filterQueryGenerator(appliedFilters.value);
-  } else {
-    query = {
-       assignee_type: conversationFilters.value.assigneeType,
-       status: Object.values(wootConstants.STATUS_TYPE).includes(conversationFilters.value.status) ? conversationFilters.value.status : undefined,
-       sort_by: conversationFilters.value.sortBy,
-       inbox_id: conversationFilters.value.inboxId,
-       team_id: conversationFilters.value.teamId,
-       labels: conversationFilters.value.labels,
-       conversation_type: conversationFilters.value.conversationType 
-    };
-  }
-  
-  try {
-    await conversationApi.exportConversations({
-      ...query,
-      timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    });
-    useAlert(t('conversations.export.success'));
-  } catch (error) {
-    // Ignore error
-  }
-}
-
 provide('selectConversation', selectConversation);
 provide('deSelectConversation', deSelectConversation);
 provide('assignAgent', onAssignAgent);
@@ -959,7 +990,11 @@ watch(
 );
 watch(
   computed(() => props.conversationType),
-  () => resetAndFetchData()
+  () => {
+    syncPinnedViewFilters();
+    store.dispatch('setChatStatusFilter', activeStatus.value);
+    resetAndFetchData();
+  }
 );
 
 watch(activeFolder, (newVal, oldVal) => {
@@ -1052,14 +1087,14 @@ watch(appliedFilters, () => resetBulkActions());
       :conversation-list="conversationList"
       :is-loading="chatListLoading"
       :show-end-of-list-message="showEndOfListMessage"
-          :label="label"
-          :team-id="teamId"
-          :folders-id="foldersId"
-          :conversation-type="conversationType"
-          :show-assignee="showAssigneeInConversationCard"
+      :label="label"
+      :team-id="teamId"
+      :folders-id="foldersId"
+      :conversation-type="conversationType"
+      :show-assignee="showAssigneeInConversationCard"
       :is-on-expanded-layout="isOnExpandedLayout"
       @load-more="loadMoreConversations"
-        />
+    />
     <Dialog
       ref="deleteConversationDialogRef"
       type="alert"

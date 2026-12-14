@@ -38,6 +38,22 @@
         "TITLE": "Nenhum pipeline encontrado",
         "DESCRIPTION": "Crie seu primeiro pipeline para começar a gerenciar seus negócios"
       },
+      "SETTINGS": {
+        "NAME_PLACEHOLDER": "Nome do Pipeline...",
+        "STAGES_COUNT": "{count} etapas",
+        "DEALS_COUNT": "{count} negócios",
+        "STAGES_TITLE": "Etapas do Funil",
+        "STAGES_HELP": "Configure os estágios organizados por grupos de fluxo de vendas. Mínimo de 3 etapas no total.",
+        "VISIBILITY": "Visibilidade",
+        "SET_AS_DEFAULT": "Definir como padrão",
+        "ADD_STAGE": "Adicionar etapa a este grupo",
+        "STAGE_NAME_PLACEHOLDER": "Nome da etapa",
+        "REMOVED_STAGES": "Serão excluídas ao salvar",
+        "UNDO_STAGE_REMOVAL": "Desfazer",
+        "REMOVE_STAGES_TITLE": "Excluir etapas?",
+        "REMOVE_STAGES_MESSAGE": "Estas etapas serão excluídas definitivamente: {stages}. Automações e campanhas que as utilizam podem parar de funcionar, sem nenhum aviso.",
+        "REMOVE_STAGES_CONFIRM": "Excluir e salvar"
+      },
       "FORM": {
         "NAME": "Nome do Pipeline",
         "NAME_PLACEHOLDER": "Ex: Pipeline de Vendas",
@@ -201,8 +217,13 @@
     "SORT": {
       "TOOLTIP": "Ordenar negócios",
       "ORDER_BY": "Ordenar por",
-      "CREATED_AT_DESC": "Mais recentes primeiro",
-      "CREATED_AT_ASC": "Mais antigos primeiro"
+      "LAST_ACTIVITY_AT_DESC": "Atividade mais recente",
+      "LAST_ACTIVITY_AT_ASC": "Parados há mais tempo",
+      "CREATED_AT_DESC": "Criados mais recentemente",
+      "CREATED_AT_ASC": "Criados há mais tempo",
+      "VALUE_DESC": "Maior valor",
+      "VALUE_ASC": "Menor valor",
+      "MANUAL": "Manual (arraste para ordenar)"
     },
     "FILTERS": {
       "TITLE": "Filtros do Kanban",

@@ -7,12 +7,13 @@ class CampaignsAPI extends ApiClient {
     super('campaigns', { accountScoped: true });
   }
 
-  getAudienceEstimate({ inboxId, targetType, labelIds, stageIds }) {
-    return this.axios.post(`${this.url}/audience_estimate`, {
+  getAudienceEstimate({ inboxId, targetType, labelIds, stageIds, assigneeId }) {
+    return axios.post(`${this.url}/audience_estimate`, {
       inbox_id: inboxId,
       target_type: targetType,
       label_ids: labelIds,
       stage_ids: stageIds,
+      assignee_id: assigneeId,
     });
   }
 

@@ -46,6 +46,9 @@ class Whatsapp::IncomingMessageEvolutionGoService
       return
     end
 
+    # Reactions only mark the message they target: they create nothing and leave the conversation as it is.
+    return handle_reaction if reaction_message?
+
     # Handle edited messages (both incoming and fromMe)
     if edited_message?
       handle_edited_message
@@ -339,10 +342,9 @@ class Whatsapp::IncomingMessageEvolutionGoService
     message_params['locationMessage'] || message_params['liveLocationMessage']
   end
 
-  # Reactions and protocol frames (revoke, ephemeral settings, key distribution) carry no
-  # content and no media, so storing them would leave a blank bubble in the timeline.
+  # Protocol frames (revoke, ephemeral settings, key distribution) carry no content and no media,
+  # so storing them would leave a blank bubble in the timeline.
   def renderable_message?
-    return false if message_params.key?('reactionMessage')
     return false if message_params.key?('protocolMessage')
 
     text_content.present? || detect_media.present? || location_params.present? || contact_cards.present?
@@ -379,6 +381,39 @@ class Whatsapp::IncomingMessageEvolutionGoService
     Rails.logger.info "[EVOLUTION_GO MSG] Updated message #{message.id} (edited)"
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION_GO MSG] Edit handling error: #{e.message}"
+  end
+
+  # --- Reaction handling ---
+
+  def reaction_message?
+    message_params.key?('reactionMessage')
+  end
+
+  # The emoji comes blank when the author took the reaction back. A reaction to a message that was
+  # never stored here, such as one sent before the inbox was connected, has nowhere to go.
+  def handle_reaction
+    reaction = message_params['reactionMessage']
+    target_id = reaction.dig('key', 'ID')
+    emoji = reaction['text'].to_s
+    # The payload is as untrusted as any webhook input: it gets the same check as a reaction sent from here.
+    return if target_id.blank? || (emoji.present? && !Message.reaction_emoji?(emoji))
+
+    # Scoped to the inbox, like edits: source_id is not unique across accounts.
+    target = inbox.messages.find_by(source_id: target_id)
+    return if target.nil?
+
+    recorded = target.record_reaction!(reaction_entry(emoji))
+    Rails.logger.info "[EVOLUTION_GO MSG] Reaction recorded on message #{target.id}" if recorded
+  end
+
+  # The business reacting from the phone shares one identity with the agents; the contact of a direct
+  # chat is the only other author, while a group tells its members apart by jid.
+  def reaction_entry(emoji)
+    entry = { 'emoji' => emoji, 'from_me' => from_me? }
+    return entry if from_me?
+    return entry.merge('name' => push_name.presence).compact unless is_group?
+
+    entry.merge('author_jid' => participant_jid, 'name' => push_name.presence || participant_phone).compact
   end
 
   # --- Contact management ---

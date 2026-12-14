@@ -7,6 +7,7 @@ export const state = {
   mentionsCount: 0,
   participatingCount: 0,
   unattendedCount: 0,
+  pinnedCount: 0,
 };
 
 const fetchSidebarCounts = async commit => {
@@ -38,6 +39,7 @@ export const mutations = {
     $state.mentionsCount = payload.mentions_count || 0;
     $state.participatingCount = payload.participating_count || 0;
     $state.unattendedCount = payload.unattended_count || 0;
+    $state.pinnedCount = payload.pinned_count || 0;
   },
 };
 

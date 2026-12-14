@@ -1,4 +1,5 @@
 <script>
+import { defineAsyncComponent } from 'vue';
 import { useAlert } from 'dashboard/composables';
 import { mapGetters } from 'vuex';
 import { useMessageFormatter } from 'shared/composables/useMessageFormatter';
@@ -17,6 +18,7 @@ import { useTrack } from 'dashboard/composables';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 import ReportCaptainMessageDialog from './ReportCaptainMessageDialog.vue';
 import EditMessageDialog from './EditMessageDialog.vue';
+import { QUICK_REACTIONS } from 'dashboard/components-next/message/constants';
 
 export default {
   components: {
@@ -26,6 +28,12 @@ export default {
     NextButton,
     ReportCaptainMessageDialog,
     EditMessageDialog,
+    EmojiIconPicker: defineAsyncComponent(
+      () =>
+        import(
+          'dashboard/components-next/emoji-icon-picker/EmojiIconPicker.vue'
+        )
+    ),
   },
   props: {
     message: {
@@ -61,6 +69,8 @@ export default {
     return {
       isCannedResponseModalOpen: false,
       showDeleteModal: false,
+      isReactionPickerOpen: false,
+      quickReactions: QUICK_REACTIONS,
     };
   },
   computed: {
@@ -85,6 +95,10 @@ export default {
       return useSnakeCase(
         this.message.content_attributes ?? this.message.contentAttributes
       );
+    },
+    businessReaction() {
+      const reactions = this.contentAttributes?.reactions || [];
+      return reactions.find(reaction => reaction.from_me)?.emoji || '';
     },
   },
   methods: {
@@ -120,7 +134,22 @@ export default {
       this.$emit('open', e);
     },
     handleClose(e) {
+      this.isReactionPickerOpen = false;
       this.$emit('close', e);
+    },
+    // Picking the emoji already given takes the reaction back, as on WhatsApp.
+    async handleReaction(emoji) {
+      const reaction = emoji === this.businessReaction ? '' : emoji;
+      this.handleClose();
+      try {
+        await this.$store.dispatch('reactToMessage', {
+          conversationId: this.conversationId,
+          messageId: this.messageId,
+          reaction,
+        });
+      } catch (error) {
+        useAlert(parseAPIErrorResponse(error));
+      }
     },
     async handleTranslate() {
       const { locale: accountLocale } = this.getAccount(this.currentAccountId);
@@ -217,7 +246,41 @@ export default {
       :y="contextMenuPosition.y"
       @close="handleClose"
     >
-      <div class="menu-container">
+      <EmojiIconPicker
+        v-if="isReactionPickerOpen"
+        mode="emoji"
+        class="!relative"
+        @select="handleReaction($event.value)"
+      />
+      <div v-else class="menu-container">
+        <template v-if="enabledOptions['react']">
+          <div class="flex items-center gap-0.5 p-1">
+            <button
+              v-for="emoji in quickReactions"
+              :key="emoji"
+              type="button"
+              class="flex items-center justify-center text-lg rounded-lg size-8 hover:bg-n-alpha-2"
+              :class="{ 'bg-n-alpha-2': emoji === businessReaction }"
+              :aria-label="
+                $t('CONVERSATION.REACTIONS.REACT_WITH', { emoji: emoji })
+              "
+              @mousedown.prevent
+              @click.stop="handleReaction(emoji)"
+            >
+              {{ emoji }}
+            </button>
+            <NextButton
+              ghost
+              slate
+              sm
+              icon="i-lucide-plus"
+              :aria-label="$t('CONVERSATION.REACTIONS.MORE')"
+              @mousedown.prevent
+              @click.stop="isReactionPickerOpen = true"
+            />
+          </div>
+          <hr />
+        </template>
         <MenuItem
           v-if="enabledOptions['forwardEmail']"
           :option="{

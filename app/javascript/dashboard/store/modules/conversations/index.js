@@ -304,8 +304,9 @@ export const mutations = {
       }
     } else {
       const { conversationType } = _state.conversationFilters || {};
-      const { MENTION, PARTICIPATING } = wootConstants.CONVERSATION_TYPE;
-      if (![MENTION, PARTICIPATING].includes(conversationType)) {
+      const { MENTION, PARTICIPATING, PINNED } =
+        wootConstants.CONVERSATION_TYPE;
+      if (![MENTION, PARTICIPATING, PINNED].includes(conversationType)) {
         _state.allConversations.push(conversation);
       }
     }

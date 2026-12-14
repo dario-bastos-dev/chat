@@ -386,6 +386,58 @@ RSpec.describe 'Conversation Messages API', type: :request do
     end
   end
 
+  describe 'POST /api/v1/accounts/{account.id}/conversations/:conversation_id/messages/:id/react' do
+    let(:channel) do
+      create(:channel_whatsapp, account: account, provider: 'evolution_go',
+                                provider_config: { 'instance_token' => 'token', 'instance_id' => 'id' },
+                                sync_templates: false, validate_provider_config: false, provider_instance_callbacks: false)
+    end
+    let(:conversation) { create(:conversation, inbox: channel.inbox, account: account) }
+    let(:message) do
+      create(:message, conversation: conversation, inbox: channel.inbox, account: account, message_type: :incoming,
+                       content: 'oi', source_id: 'wamid-1')
+    end
+    let(:agent) { create(:user, account: account, role: :agent) }
+    let(:provider) { instance_double(Whatsapp::Providers::EvolutionGoService, react_to_message: true) }
+    let(:react_url) { "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/messages/#{message.id}/react" }
+
+    before do
+      create(:inbox_member, inbox: channel.inbox, user: agent)
+      allow(Whatsapp::Providers::EvolutionGoService).to receive(:new).and_return(provider)
+    end
+
+    it 'returns unauthorized for an unauthenticated user' do
+      post react_url, params: { reaction: '👍' }, as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'reacts and returns the message with the reaction' do
+      post react_url, params: { reaction: '👍' }, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      reaction = response.parsed_body.dig('content_attributes', 'reactions', 0)
+      expect(reaction).to include('emoji' => '👍', 'from_me' => true, 'name' => agent.available_name)
+    end
+
+    it 'removes the reaction when it comes blank' do
+      message.record_reaction!('emoji' => '👍', 'from_me' => true, 'name' => agent.available_name)
+
+      post react_url, params: { reaction: '' }, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:success)
+      expect(message.reload.reactions).to be_empty
+    end
+
+    it 'refuses anything but a single emoji' do
+      post react_url, params: { reaction: 'ok' }, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to eq(I18n.t('errors.message_reaction.invalid_reaction'))
+      expect(provider).not_to have_received(:react_to_message)
+    end
+  end
+
   describe 'POST /api/v1/accounts/{account.id}/conversations/:conversation_id/messages/:id/retry' do
     let(:message) do
       create(:message, account: account, status: :failed, content_attributes: { external_error: 'error', to_emails: ['vendor@example.com'] })

@@ -5,16 +5,26 @@ import Input from 'dashboard/components-next/input/Input.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import ComboBox from 'dashboard/components-next/combobox/ComboBox.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
+import CampaignLeadScope from 'dashboard/components-next/Campaigns/CampaignLeadScope.vue';
 import CampaignStageSelect from 'dashboard/components-next/Campaigns/CampaignStageSelect.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
+import CampaignsAPI from 'dashboard/api/campaigns';
+
+const CURRENT_USER_ID = 42;
+const ESTIMATE_DELAY = 500;
+const isAdmin = ref(true);
 
 const getters = {
   'campaigns/getUIFlags': ref({ isCreating: false }),
   'labels/getLabels': ref([{ id: 7, title: 'vip' }]),
   'inboxes/getWhatsAppLiteInboxes': ref([{ id: 3, name: 'Lite' }]),
+  getCurrentUserID: ref(CURRENT_USER_ID),
 };
 vi.mock('dashboard/composables/store', () => ({
   useMapGetter: key => getters[key],
+}));
+vi.mock('dashboard/composables/useAdmin', () => ({
+  useAdmin: () => ({ isAdmin }),
 }));
 vi.mock('dashboard/api/campaigns', () => ({
   default: {
@@ -48,6 +58,14 @@ const attachFile = async (wrapper, file) => {
   await fileInput.trigger('change');
 };
 
+const selectedLeadScope = wrapper =>
+  wrapper.findComponent(CampaignLeadScope).props('modelValue');
+
+const selectLeadScope = async (wrapper, scope) => {
+  wrapper.findComponent(CampaignLeadScope).vm.$emit('update:modelValue', scope);
+  await flushPromises();
+};
+
 const submitButton = wrapper =>
   wrapper
     .findAllComponents(Button)
@@ -60,6 +78,14 @@ const submit = async wrapper => {
 };
 
 describe('WhatsAppLiteCampaignForm', () => {
+  beforeEach(() => {
+    isAdmin.value = true;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('sends the labels and the CRM stages in the audience', async () => {
     const wrapper = shallowMount(WhatsAppLiteCampaignForm);
     await fillForm(wrapper, { labelIds: [LABEL_ID], stageIds: [STAGE_ID] });
@@ -115,5 +141,87 @@ describe('WhatsAppLiteCampaignForm', () => {
       ])
     );
     expect(formData.get('campaign[attachments][]').name).toBe('promo.png');
+  });
+
+  it('reaches only the leads of the agent by default', async () => {
+    isAdmin.value = false;
+    const wrapper = shallowMount(WhatsAppLiteCampaignForm);
+    await fillForm(wrapper, { stageIds: [STAGE_ID] });
+
+    expect(selectedLeadScope(wrapper)).toBe('own');
+    const payload = await submit(wrapper);
+
+    expect(payload.audience).toEqual([
+      { type: 'Target', value: 'contacts' },
+      { id: STAGE_ID, type: 'Stage' },
+      { type: 'Assignee' },
+    ]);
+  });
+
+  it('lets the agent reach every lead', async () => {
+    isAdmin.value = false;
+    const wrapper = shallowMount(WhatsAppLiteCampaignForm);
+    await fillForm(wrapper, { stageIds: [STAGE_ID] });
+    await selectLeadScope(wrapper, 'all');
+
+    const payload = await submit(wrapper);
+
+    expect(payload.audience).toEqual([
+      { type: 'Target', value: 'contacts' },
+      { id: STAGE_ID, type: 'Stage' },
+    ]);
+  });
+
+  it('reaches every lead by default for an administrator, who can still pick their own', async () => {
+    const wrapper = shallowMount(WhatsAppLiteCampaignForm);
+    await fillForm(wrapper, { labelIds: [LABEL_ID] });
+
+    expect(selectedLeadScope(wrapper)).toBe('all');
+    await selectLeadScope(wrapper, 'own');
+    const payload = await submit(wrapper);
+
+    expect(payload.audience).toContainEqual({ type: 'Assignee' });
+  });
+
+  it('still requires labels or stages when only the own leads are reached', async () => {
+    isAdmin.value = false;
+    const wrapper = shallowMount(WhatsAppLiteCampaignForm);
+    await fillForm(wrapper);
+
+    expect(submitButton(wrapper).vm.$attrs.disabled).toBe(true);
+  });
+
+  it('limits the audience to the own leads when a file is attached', async () => {
+    isAdmin.value = false;
+    const wrapper = shallowMount(WhatsAppLiteCampaignForm);
+    await fillForm(wrapper, { stageIds: [STAGE_ID] });
+    await attachFile(
+      wrapper,
+      new File(['img'], 'promo.png', { type: 'image/png' })
+    );
+
+    const formData = await submit(wrapper);
+
+    expect(formData.get('campaign[audience][2][type]')).toBe('Assignee');
+  });
+
+  it('updates the estimate when the choice of leads changes', async () => {
+    vi.useFakeTimers();
+    isAdmin.value = false;
+    const wrapper = shallowMount(WhatsAppLiteCampaignForm);
+    await fillForm(wrapper, { stageIds: [STAGE_ID] });
+    await vi.advanceTimersByTimeAsync(ESTIMATE_DELAY);
+
+    expect(CampaignsAPI.getAudienceEstimate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ assigneeId: CURRENT_USER_ID })
+    );
+
+    await selectLeadScope(wrapper, 'all');
+    await vi.advanceTimersByTimeAsync(ESTIMATE_DELAY);
+
+    expect(CampaignsAPI.getAudienceEstimate).toHaveBeenCalledTimes(2);
+    expect(CampaignsAPI.getAudienceEstimate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ assigneeId: null })
+    );
   });
 });

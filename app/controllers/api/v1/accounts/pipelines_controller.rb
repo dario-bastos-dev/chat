@@ -56,6 +56,9 @@ class Api::V1::Accounts::PipelinesController < Api::V1::Accounts::BaseController
         stage.update_columns(position: index + 1)
       end
     end
+  rescue ActiveRecord::RecordNotDestroyed => e
+    # Uma etapa removida que ainda tem negocios nao pode ser excluida.
+    render_could_not_create_error(I18n.t('errors.crm.pipelines.stage_has_deals', stage: e.record.name))
   end
 
   def destroy

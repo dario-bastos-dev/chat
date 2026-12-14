@@ -126,6 +126,9 @@ class ConversationFinder
     when 'participating'
       participant_conversation_ids = ConversationParticipant.where(account_id: current_account.id, user_id: current_user.id).select(:conversation_id)
       @conversations = @conversations.where(id: participant_conversation_ids)
+    when 'pinned'
+      pinned_conversation_ids = ConversationPin.where(account_id: current_account.id, user_id: current_user.id).select(:conversation_id)
+      @conversations = @conversations.where(id: pinned_conversation_ids)
     when 'unattended'
       @conversations = @conversations.unattended
     end

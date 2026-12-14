@@ -42,6 +42,15 @@ en:
     encryption_required: 'Configure the Active Record encryption keys before enabling Instagram Unified Login.'
   hello: 'Hello world'
   administrator_notifications:
+    whatsapp_disconnect:
+      subject: 'Your WhatsApp connection has ended: %{inbox_name} (%{phone_number})'
+      greeting: 'Hello,'
+      intro: 'A WhatsApp connection has ended.'
+      inbox: 'Inbox: %{inbox_name}'
+      phone_number: 'Number: %{phone_number}'
+      instructions: 'Please reconnect WhatsApp to continue receiving messages.'
+      action: 'Reconnect WhatsApp'
+      sent_by: 'This email was sent by'
     captain:
       response_usage_alert:
         subject: 'Your Captain credits are running low'
@@ -108,6 +117,10 @@ en:
       not_editable: 'Only text messages sent to WhatsApp through Evolution GO can be edited.'
       window_expired: 'WhatsApp only allows editing a message within 15 minutes of sending it.'
       provider_failed: 'WhatsApp did not accept the edit. Check the inbox connection and try again.'
+    message_reaction:
+      invalid_reaction: 'The reaction must be a single emoji.'
+      not_reactable: 'Only messages delivered on WhatsApp through Evolution GO can receive reactions.'
+      provider_failed: 'WhatsApp did not accept the reaction. Check the inbox connection and try again.'
     bandwidth:
       token_request_failed: "Unable to reach Bandwidth authentication. Please try again later."
       invalid_configuration: 'Provide a valid Bandwidth account ID, application ID, client ID, and client secret.'
@@ -183,6 +196,8 @@ en:
       csv:
         blank_format_marker: 'Record %{row_number} has a blank %{column} value. Keep %{version} in this column for every row. Import new contacts in a separate CSV without this column.'
     crm:
+      pipelines:
+        stage_has_deals: 'The stage "%{stage}" has deals and cannot be removed. Move or delete its deals first.'
       reports:
         pipeline_required: 'A pipeline must be selected'
     deals:
@@ -260,6 +275,7 @@ en:
           not_claimed: 'The call has to be taken before it is answered.'
           answer_failed: 'Evolution GO could not answer the call. The caller may have hung up.'
           reject_failed: 'Evolution GO could not decline the call. Try again.'
+        send_timeout: 'Evolution GO did not confirm the send in time. The message may still be delivered in a few minutes: check WhatsApp before resending.'
         groups:
           groups_unsupported: 'WhatsApp groups are only available on Evolution GO inboxes.'
           groups_disabled: 'Groups are turned off for this inbox. Turn them on in the inbox settings first.'

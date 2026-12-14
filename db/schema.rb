@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_26_151041) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_11_201423) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -413,9 +413,12 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_26_151041) do
     t.datetime "started_at"
     t.datetime "completed_at"
     t.bigint "whatsapp_cursor"
+    t.string "delivery_run_id"
+    t.bigint "created_by_id"
     t.index ["account_id"], name: "index_campaigns_on_account_id"
     t.index ["campaign_status"], name: "index_campaigns_on_campaign_status"
     t.index ["campaign_type"], name: "index_campaigns_on_campaign_type"
+    t.index ["created_by_id"], name: "index_campaigns_on_created_by_id"
     t.index ["inbox_id"], name: "index_campaigns_on_inbox_id"
     t.index ["scheduled_at"], name: "index_campaigns_on_scheduled_at"
   end
@@ -1091,6 +1094,17 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_26_151041) do
     t.index ["user_id"], name: "index_conversation_participants_on_user_id"
   end
 
+  create_table "conversation_pins", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "conversation_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "user_id", "conversation_id"], name: "index_conversation_pins_on_account_user_conversation", unique: true
+    t.index ["conversation_id"], name: "index_conversation_pins_on_conversation_id"
+    t.index ["user_id"], name: "index_conversation_pins_on_user_id"
+  end
+
   create_table "conversations", id: :serial, force: :cascade do |t|
     t.integer "account_id", null: false
     t.integer "inbox_id", null: false
@@ -1459,6 +1473,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_26_151041) do
     t.index ["last_activity_at"], name: "index_deals_on_last_activity_at"
     t.index ["pipeline_id"], name: "index_deals_on_pipeline_id"
     t.index ["stage_id"], name: "index_deals_on_stage_id"
+    t.index ["stage_id", "position"], name: "idx_deals_stage_position"
     t.index ["status"], name: "index_deals_on_status"
   end
 
@@ -1882,7 +1897,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_26_151041) do
   create_table "scheduled_messages", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.bigint "conversation_id", null: false
-    t.bigint "created_by_id", null: false
+    t.bigint "created_by_id"
     t.string "title", null: false
     t.text "content", null: false
     t.datetime "scheduled_at", null: false

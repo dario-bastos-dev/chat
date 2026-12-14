@@ -2,6 +2,7 @@ import { flushPromises, shallowMount } from '@vue/test-utils';
 import { REPLY_EDITOR_MODES } from 'dashboard/components/widgets/WootWriter/constants';
 import { nextTick } from 'vue';
 import { createStore } from 'vuex';
+import { DirectUpload } from 'activestorage';
 import ReplyBox from '../ReplyBox.vue';
 import WhatsappTemplates from '../WhatsappTemplates/Modal.vue';
 import { emitter } from 'shared/helpers/mitt';
@@ -45,6 +46,7 @@ const buildStore = ({
   isMetaMessageSendingDisabled = false,
   uiSettings = {},
   signature = '',
+  globalConfig = {},
 }) =>
   createStore({
     state: {
@@ -75,7 +77,7 @@ const buildStore = ({
       getMessageSignature: () => signature,
       getUISettings: () => uiSettings,
       getLastEmailInSelectedChat: () => null,
-      'globalConfig/get': () => ({}),
+      'globalConfig/get': () => globalConfig,
       'globalConfig/isMetaMessageSendingDisabled': () =>
         isMetaMessageSendingDisabled,
       'inboxes/getInbox': () => inboxId => ({
@@ -102,6 +104,7 @@ const mountWith = ({
   isMetaMessageSendingDisabled,
   uiSettings,
   signature,
+  globalConfig,
 }) => {
   const store = buildStore({
     inbox,
@@ -112,6 +115,7 @@ const mountWith = ({
     isMetaMessageSendingDisabled,
     uiSettings,
     signature,
+    globalConfig,
   });
   const wrapper = shallowMount(ReplyBox, {
     global: {
@@ -480,6 +484,376 @@ describe('ReplyBox', () => {
       pressEnter({});
       expect(onSendReply).toHaveBeenCalledTimes(1);
 
+      wrapper.unmount();
+    });
+  });
+
+  describe('attachments', () => {
+    const inbox = {
+      channel_type: 'Channel::Whatsapp',
+      provider: 'evolution_go',
+    };
+
+    it('attaches the selected file to the reply', async () => {
+      const { wrapper } = mountWith({ inbox });
+      await nextTick();
+      const file = new File(['image'], 'photo.png', { type: 'image/png' });
+
+      bottomPanel(wrapper).onFileUpload({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        file,
+      });
+
+      await vi.waitFor(() => expect(wrapper.vm.attachedFiles).toHaveLength(1));
+      expect(wrapper.vm.attachedFiles[0]).toMatchObject({
+        resource: { name: 'photo.png' },
+        isVoiceMessage: false,
+      });
+      wrapper.unmount();
+    });
+
+    it('attaches the recorded audio as a voice message', async () => {
+      const { wrapper } = mountWith({ inbox });
+      await nextTick();
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      const file = new File(['audio'], 'voice.mp3', { type: 'audio/mp3' });
+
+      wrapper
+        .findComponent({ name: 'AudioRecorder' })
+        .vm.$emit('finishRecord', {
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          file,
+        });
+
+      await vi.waitFor(() => expect(wrapper.vm.attachedFiles).toHaveLength(1));
+      expect(wrapper.vm.attachedFiles[0]).toMatchObject({
+        resource: { name: 'voice.mp3' },
+        isVoiceMessage: true,
+      });
+      wrapper.unmount();
+    });
+  });
+
+  describe('WhatsApp attachment size limit', () => {
+    const BYTES_PER_MB = 1024 * 1024;
+    const IMAGE = 'image/png';
+    const AUDIO = 'audio/mp3';
+    const VIDEO = 'video/mp4';
+    const DOCUMENT = 'application/pdf';
+
+    const selectFile = async ({ provider, configuredLimit, type, size }) => {
+      const { wrapper } = mountWith({
+        inbox: { channel_type: 'Channel::Whatsapp', provider },
+        globalConfig: { maximumFileUploadSize: configuredLimit },
+      });
+      await nextTick();
+      const file = new File(['content'], 'attachment', { type });
+      Object.defineProperty(file, 'size', { value: size * BYTES_PER_MB });
+
+      bottomPanel(wrapper).onFileUpload({
+        name: file.name,
+        type: file.type,
+        size: file.size,
+        file,
+      });
+      return wrapper;
+    };
+
+    const expectLimit = async ({ limit, ...options }) => {
+      const emit = vi.spyOn(emitter, 'emit');
+      const sizeAlert = [
+        'newToastMessage',
+        expect.objectContaining({ message: 'CONVERSATION.FILE_SIZE_LIMIT' }),
+      ];
+
+      const accepted = await selectFile({ ...options, size: limit });
+      await vi.waitFor(() => expect(accepted.vm.attachedFiles).toHaveLength(1));
+      expect(emit).not.toHaveBeenCalledWith(...sizeAlert);
+      accepted.unmount();
+
+      const rejected = await selectFile({ ...options, size: limit + 1 });
+      expect(emit).toHaveBeenCalledWith(...sizeAlert);
+      expect(rejected.vm.attachedFiles).toHaveLength(0);
+      rejected.unmount();
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    describe.each(['evolution', 'evolution_go'])('on %s', provider => {
+      it.each([
+        { type: IMAGE, configuredLimit: 64 },
+        { type: AUDIO, configuredLimit: 64 },
+        { type: VIDEO, configuredLimit: 64 },
+        { type: DOCUMENT, configuredLimit: 64 },
+        { type: IMAGE, configuredLimit: 4 },
+        { type: AUDIO, configuredLimit: 10 },
+        { type: VIDEO, configuredLimit: 10 },
+        { type: DOCUMENT, configuredLimit: 200 },
+      ])(
+        'limits $type to the configured $configuredLimit MB',
+        async ({ type, configuredLimit }) => {
+          await expectLimit({
+            provider,
+            type,
+            configuredLimit,
+            limit: configuredLimit,
+          });
+        }
+      );
+    });
+
+    describe.each(['whatsapp_cloud', 'default'])('on %s', provider => {
+      it.each([
+        { type: IMAGE, configuredLimit: 200, limit: 5 },
+        { type: AUDIO, configuredLimit: 200, limit: 16 },
+        { type: VIDEO, configuredLimit: 200, limit: 16 },
+        { type: DOCUMENT, configuredLimit: 200, limit: 100 },
+        { type: IMAGE, configuredLimit: 4, limit: 4 },
+        { type: VIDEO, configuredLimit: 10, limit: 10 },
+        { type: DOCUMENT, configuredLimit: 64, limit: 64 },
+      ])(
+        'limits $type to $limit MB when $configuredLimit MB is configured',
+        async ({ type, configuredLimit, limit }) => {
+          await expectLimit({ provider, type, configuredLimit, limit });
+        }
+      );
+    });
+  });
+
+  describe('send button after recording audio', () => {
+    const inbox = {
+      channel_type: 'Channel::Whatsapp',
+      provider: 'evolution_go',
+    };
+    const directUploads = { directUploadsEnabled: true };
+    const voiceFile = new File(['audio'], 'voice.mp3', { type: 'audio/mp3' });
+
+    const finishRecording = async (wrapper, file) => {
+      await nextTick();
+      wrapper.vm.message = 'Hello';
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      wrapper
+        .findComponent({ name: 'AudioRecorder' })
+        .vm.$emit('finishRecord', {
+          name: file.name,
+          type: file.type,
+          size: file.size,
+          file,
+        });
+      await nextTick();
+    };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('stays disabled until the direct upload attaches the audio', async () => {
+      let completeUpload;
+      vi.spyOn(DirectUpload.prototype, 'create').mockImplementation(
+        callback => {
+          completeUpload = callback;
+        }
+      );
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+
+      await finishRecording(wrapper, voiceFile);
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(true);
+
+      completeUpload(null, { signed_id: 'signed-voice' });
+      await vi.waitFor(() =>
+        expect(bottomPanel(wrapper).isSendDisabled).toBe(false)
+      );
+      expect(wrapper.vm.attachedFiles[0].blobSignedId).toBe('signed-voice');
+      wrapper.unmount();
+    });
+
+    it('stays disabled after a failed upload until the recording is discarded', async () => {
+      vi.spyOn(DirectUpload.prototype, 'create').mockImplementation(callback =>
+        callback('Upload failed')
+      );
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+
+      await finishRecording(wrapper, voiceFile);
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(true);
+
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(false);
+      wrapper.unmount();
+    });
+
+    it('does not send when the audio exceeds the size limit', async () => {
+      const { wrapper, store } = mountWith({ inbox });
+      const dispatch = vi.spyOn(store, 'dispatch');
+      const oversizedFile = new File(['audio'], 'voice.mp3', {
+        type: 'audio/mp3',
+      });
+      Object.defineProperty(oversizedFile, 'size', { value: 41 * 1024 * 1024 });
+
+      await finishRecording(wrapper, oversizedFile);
+      await bottomPanel(wrapper).onSend();
+
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(true);
+      expect(dispatch).not.toHaveBeenCalledWith(
+        'createPendingMessageAndSend',
+        expect.anything()
+      );
+      wrapper.unmount();
+    });
+
+    it('stays disabled when only another file is attached', async () => {
+      vi.spyOn(DirectUpload.prototype, 'create').mockImplementation(() => {});
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      const image = new File(['image'], 'photo.png', { type: 'image/png' });
+
+      await finishRecording(wrapper, voiceFile);
+      wrapper.vm.attachFile({
+        file: { file: image },
+        blob: { signed_id: 'signed-image' },
+      });
+      await vi.waitFor(() => expect(wrapper.vm.attachedFiles).toHaveLength(1));
+
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(true);
+      wrapper.unmount();
+    });
+  });
+
+  describe('uploads that finish after the composer moved on', () => {
+    const inbox = {
+      channel_type: 'Channel::Whatsapp',
+      provider: 'evolution_go',
+    };
+    const directUploads = { directUploadsEnabled: true };
+    const image = new File(['image'], 'photo.png', { type: 'image/png' });
+    const voice = new File(['audio'], 'voice.mp3', { type: 'audio/mp3' });
+    let pendingUploads;
+
+    const toUpload = file => ({
+      name: file.name,
+      type: file.type,
+      size: file.size,
+      file,
+    });
+
+    const recordVoice = async wrapper => {
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      wrapper
+        .findComponent({ name: 'AudioRecorder' })
+        .vm.$emit('finishRecord', toUpload(voice));
+      await nextTick();
+    };
+
+    beforeEach(() => {
+      pendingUploads = [];
+      vi.spyOn(DirectUpload.prototype, 'create').mockImplementation(callback =>
+        pendingUploads.push(callback)
+      );
+      // Finishes every file read in a microtask, so flushPromises waits for it.
+      vi.spyOn(FileReader.prototype, 'readAsDataURL').mockImplementation(
+        function finishRead() {
+          queueMicrotask(() => this.dispatchEvent(new Event('loadend')));
+        }
+      );
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('drops a recording discarded during its upload', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      await recordVoice(wrapper);
+
+      bottomPanel(wrapper).toggleAudioRecorder();
+      pendingUploads[0](null, { signed_id: 'discarded' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+
+    it('attaches only the new recording when the discarded one finishes later', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      await recordVoice(wrapper);
+      bottomPanel(wrapper).toggleAudioRecorder();
+      await nextTick();
+      await recordVoice(wrapper);
+
+      pendingUploads[0](null, { signed_id: 'discarded' });
+      await flushPromises();
+      expect(bottomPanel(wrapper).isSendDisabled).toBe(true);
+
+      pendingUploads[1](null, { signed_id: 'kept' });
+      await flushPromises();
+      expect(wrapper.vm.attachedFiles.map(file => file.blobSignedId)).toEqual([
+        'kept',
+      ]);
+      wrapper.unmount();
+    });
+
+    it('keeps another file uploading when the recording is discarded', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+      await recordVoice(wrapper);
+
+      bottomPanel(wrapper).toggleAudioRecorder();
+      pendingUploads[0](null, { signed_id: 'image' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles.map(file => file.blobSignedId)).toEqual([
+        'image',
+      ]);
+      wrapper.unmount();
+    });
+
+    it('drops a file when the agent opens another conversation', async () => {
+      const { wrapper, store } = mountWith({
+        inbox,
+        globalConfig: directUploads,
+      });
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+
+      store.commit('selectChat', { ...REPLIABLE, id: 2 });
+      await nextTick();
+      pendingUploads[0](null, { signed_id: 'other-conversation' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+
+    it('drops a private note file when the agent switches to reply', async () => {
+      const { wrapper } = mountWith({ inbox, globalConfig: directUploads });
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.NOTE);
+      await nextTick();
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+
+      wrapper.vm.setReplyMode(REPLY_EDITOR_MODES.REPLY);
+      await nextTick();
+      pendingUploads[0](null, { signed_id: 'internal-file' });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
+      wrapper.unmount();
+    });
+
+    it('drops a file still being read when the conversation changes', async () => {
+      const { wrapper, store } = mountWith({ inbox });
+
+      bottomPanel(wrapper).onFileUpload(toUpload(image));
+      store.commit('selectChat', { ...REPLIABLE, id: 2 });
+      await flushPromises();
+
+      expect(wrapper.vm.attachedFiles).toEqual([]);
       wrapper.unmount();
     });
   });

@@ -56,6 +56,11 @@ describe('#defaultRedirectPage', () => {
     );
   });
 
+  it('should return campaigns for users with only the campaign permission', () => {
+    const permissions = ['campaign_manage', 'custom_role'];
+    expect(defaultRedirectPage(to, permissions)).toBe('accounts/2/campaigns');
+  });
+
   it('should keep contacts ahead of deals for users with both permissions', () => {
     const permissions = ['contact_manage', 'deal_manage', 'custom_role'];
     expect(defaultRedirectPage(to, permissions)).toBe('accounts/2/contacts');
@@ -273,6 +278,9 @@ describe('getConversationDashboardRoute', () => {
     expect(
       getConversationDashboardRoute('conversation_through_participating')
     ).toEqual('conversation_participating');
+    expect(
+      getConversationDashboardRoute('conversation_through_pinned')
+    ).toEqual('conversation_pinned');
     expect(getConversationDashboardRoute('conversation_through_inbox')).toEqual(
       'inbox_dashboard'
     );

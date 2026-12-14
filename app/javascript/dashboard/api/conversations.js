@@ -36,6 +36,18 @@ class ConversationApi extends ApiClient {
   getSidebarCounts() {
     return axios.get(`${this.url}/sidebar_counts`);
   }
+
+  getPins() {
+    return axios.get(`${this.url}/pins`);
+  }
+
+  pin(conversationId) {
+    return axios.post(`${this.url}/${conversationId}/pin`);
+  }
+
+  unpin(conversationId) {
+    return axios.delete(`${this.url}/${conversationId}/pin`);
+  }
 }
 
 export default new ConversationApi();

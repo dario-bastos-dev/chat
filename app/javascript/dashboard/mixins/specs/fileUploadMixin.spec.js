@@ -3,6 +3,7 @@ import { useAlert } from 'dashboard/composables';
 import fileUploadMixin from 'dashboard/mixins/fileUploadMixin';
 import { checkFileSizeLimit } from 'shared/helpers/FileHelper';
 import { reactive } from 'vue';
+import { createStore } from 'vuex';
 
 vi.mock('shared/helpers/FileHelper', () => ({
   checkFileSizeLimit: vi.fn(),
@@ -40,11 +41,17 @@ describe('FileUploadMixin', () => {
       access_token: 'token',
     });
 
-    wrapper = shallowMount({
+    const store = createStore({
+      getters: {
+        getCurrentAccountId: () => 1,
+        'globalConfig/get': () => mockGlobalConfig,
+      },
+    });
+
+    const component = {
       mixins: [fileUploadMixin],
       data() {
         return {
-          globalConfig: mockGlobalConfig,
           currentChat: mockCurrentChat,
           currentUser: mockCurrentUser,
           isATwilioSMSChannel: false,
@@ -56,7 +63,9 @@ describe('FileUploadMixin', () => {
         $t: msg => msg,
       },
       template: '<div />',
-    });
+    };
+
+    wrapper = shallowMount(component, { global: { plugins: [store] } });
   });
 
   it('should call onDirectFileUpload when direct uploads are enabled', () => {

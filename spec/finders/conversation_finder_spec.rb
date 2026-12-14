@@ -299,6 +299,24 @@ describe ConversationFinder do
       end
     end
 
+    context 'with pinned' do
+      let(:params) { { status: 'open', assignee_type: 'all', conversation_type: 'pinned' } }
+
+      it 'returns only the accessible conversations the user pinned' do
+        pinned_conversation = create(:conversation, account: account, inbox: inbox)
+        pinned_by_someone_else = create(:conversation, account: account, inbox: inbox)
+        revoked_conversation = create(:conversation, account: account, inbox: restricted_inbox)
+        create(:conversation_pin, user: user_1, conversation: pinned_conversation)
+        create(:conversation_pin, user: user_2, conversation: pinned_by_someone_else)
+        create(:conversation_pin, user: user_1, conversation: revoked_conversation)
+
+        result = conversation_finder.perform
+
+        expect(result[:conversations].map(&:id)).to contain_exactly(pinned_conversation.id)
+        expect(result[:count][:all_count]).to eq 1
+      end
+    end
+
     context 'with participating' do
       let(:params) { { status: 'open', assignee_type: 'all', conversation_type: 'participating' } }
 

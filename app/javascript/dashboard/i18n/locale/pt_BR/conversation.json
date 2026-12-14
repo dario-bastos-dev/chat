@@ -417,6 +417,9 @@
       "OPEN_IN_NEW_TAB": "Abrir em nova aba",
       "COPY_LINK": "Copiar link da conversa",
       "COPY_LINK_SUCCESS": "Link da conversa copiado",
+      "PIN": "Fixar conversa",
+      "UNPIN": "Desafixar conversa",
+      "PIN_ERROR": "Não foi possível atualizar as conversas fixadas. Tente novamente.",
       "API": {
         "AGENT_ASSIGNMENT": {
           "SUCCESFUL": "ID da conversa {conversationId} atribuído para \"{agentName}\"",
@@ -528,6 +531,12 @@
     "EDITED": {
       "LABEL": "Editada",
       "TOOLTIP": "Antes da edição: {content}"
+    },
+    "REACTIONS": {
+      "BUSINESS": "Empresa",
+      "CONTACT": "Contato",
+      "REACT_WITH": "Reagir com {emoji}",
+      "MORE": "Mais reações"
     },
     "CONTEXT_MENU": {
       "COPY": "Copiar",

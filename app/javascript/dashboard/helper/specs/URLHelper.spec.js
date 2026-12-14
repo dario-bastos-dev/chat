@@ -49,8 +49,19 @@ describe('#URL Helpers', () => {
         })
       ).toBe('/app/accounts/1/participating/conversations');
     });
+
+    it('should return url to pinned conversations', () => {
+      expect(
+        conversationListPageURL({ accountId: 1, conversationType: 'pinned' })
+      ).toBe('/app/accounts/1/pinned/conversations');
+    });
   });
   describe('conversationUrl', () => {
+    it('should return pinned conversation URL on the pinned view', () => {
+      expect(
+        conversationUrl({ accountId: 1, id: 1, conversationType: 'pinned' })
+      ).toBe('accounts/1/pinned/conversations/1');
+    });
     it('should return direct conversation URL if activeInbox is nil', () => {
       expect(conversationUrl({ accountId: 1, id: 1 })).toBe(
         'accounts/1/conversations/1'

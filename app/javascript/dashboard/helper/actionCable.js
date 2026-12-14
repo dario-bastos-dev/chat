@@ -95,6 +95,8 @@ class ActionCableConnector extends BaseActionCableConnector {
       'deal.created': this.onDealChanged,
       'deal.updated': this.onDealChanged,
       'deal.deleted': this.onDealChanged,
+      // Mensagens mudaram a atividade de negocios abertos (ordem do Kanban).
+      'deal.activity': this.onDealActivity,
       // The store upserts by ID, so an updated approval card replaces the old one.
       'copilot.message.updated': this.onCopilotMessageCreated,
       'captain.playground.response': this.onCaptainPlaygroundResponse,
@@ -577,6 +579,13 @@ class ActionCableConnector extends BaseActionCableConnector {
   // eslint-disable-next-line class-methods-use-this
   onDealChanged = data => {
     emitter.emit(BUS_EVENTS.DEAL_CHANGED, data);
+  };
+
+  // Separado do DEAL_CHANGED porque so o Kanban ordenado por atividade precisa
+  // recarregar: nas outras ordens uma mensagem nao muda nada na tela.
+  // eslint-disable-next-line class-methods-use-this
+  onDealActivity = data => {
+    emitter.emit(BUS_EVENTS.DEAL_ACTIVITY, data);
   };
 
   onCampaignCreated = data => {

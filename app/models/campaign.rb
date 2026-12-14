@@ -19,6 +19,7 @@
 #  created_at                         :datetime         not null
 #  updated_at                         :datetime         not null
 #  account_id                         :bigint           not null
+#  created_by_id                      :bigint
 #  display_id                         :integer          not null
 #  inbox_id                           :bigint           not null
 #  sender_id                          :integer
@@ -28,6 +29,7 @@
 #  index_campaigns_on_account_id       (account_id)
 #  index_campaigns_on_campaign_status  (campaign_status)
 #  index_campaigns_on_campaign_type    (campaign_type)
+#  index_campaigns_on_created_by_id    (created_by_id)
 #  index_campaigns_on_inbox_id         (inbox_id)
 #  index_campaigns_on_scheduled_at     (scheduled_at)
 #
@@ -42,6 +44,7 @@ class Campaign < ApplicationRecord
   validate :prevent_completed_campaign_from_update, on: :update
   validate :sender_must_belong_to_account
   validate :inbox_must_belong_to_account
+  validates_with CampaignTargetLockValidator, on: :update
 
   def message_or_attachment_present
     return if message.present? || attachments.attached?
@@ -52,6 +55,8 @@ class Campaign < ApplicationRecord
   belongs_to :account
   belongs_to :inbox
   belongs_to :sender, class_name: 'User', optional: true
+  # Who created the campaign: an agent only sees their own campaigns, an administrator sees them all.
+  belongs_to :created_by, class_name: 'User', optional: true
 
   enum :campaign_type, { ongoing: 0, one_off: 1 }
   # TODO : enabled attribute is unneccessary . lets move that to the campaign status with additional statuses like draft, disabled etc.
@@ -100,9 +105,21 @@ class Campaign < ApplicationRecord
     normalized_audience.find { |item| item.is_a?(Hash) && item['type'] == 'Target' }&.dig('value') || 'contacts'
   end
 
-  # Ids of the audience entries of one type: 'Label' or 'Stage' (a CRM pipeline stage).
+  # Ids of the audience entries of one type: 'Label', 'Stage' (a CRM pipeline stage) or 'Assignee' (the agent who owns the leads).
   def audience_ids(type)
     normalized_audience.select { |item| item.is_a?(Hash) && item['type'] == type }.pluck('id')
+  end
+
+  def audience_assignee_id
+    audience_ids('Assignee').first
+  end
+
+  # Does nothing when the audience is not limited to the leads of one agent.
+  def assign_audience_to(user_id)
+    return if audience_ids('Assignee').empty?
+
+    other_entries = normalized_audience.reject { |item| item['type'] == 'Assignee' }
+    self.audience = other_entries + [{ 'type' => 'Assignee', 'id' => user_id }]
   end
 
   def total_contacts
@@ -119,6 +136,7 @@ class Campaign < ApplicationRecord
       description: description,
       message: message,
       sender_id: sender_id,
+      created_by_id: created_by_id,
       enabled: enabled,
       campaign_status: campaign_status,
       campaign_type: campaign_type,
@@ -146,8 +164,7 @@ class Campaign < ApplicationRecord
       conversations_count: conversations_count,
       total_contacts: total_contacts,
       cadence_interval: cadence_interval,
-      pause_after: pause_after,
-      processed_deliveries: processed_deliveries
+      pause_after: pause_after
     }
   end
 
@@ -168,10 +185,11 @@ class Campaign < ApplicationRecord
   def mark_processing!
     # Multiple scheduler jobs can pick the same campaign; lock before flipping status to avoid duplicate sends.
     # A paused campaign is resumed from where it stopped, so it is a valid starting state too.
+    # Every start opens a new delivery run, so the steps of an earlier run stop instead of sending alongside it.
     with_lock do
       next if completed? || processing? || scheduled_at > Time.current
 
-      update!(campaign_status: :processing, started_at: started_at || Time.current)
+      update!(campaign_status: :processing, started_at: started_at || Time.current, delivery_run_id: SecureRandom.uuid)
     end
   end
 
@@ -194,7 +212,7 @@ class Campaign < ApplicationRecord
     when 'Sms'
       Sms::OneoffSmsCampaignService.new(campaign: self).perform
     when 'Whatsapp', 'API'
-      Whatsapp::OneoffCampaignService.new(campaign: self).perform
+      Campaigns::SendWhatsappCampaignJob.perform_later(self, delivery_run_id)
     end
   end
 

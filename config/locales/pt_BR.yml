@@ -29,6 +29,15 @@ pt_BR:
     encryption_required: 'Configure as chaves de criptografia do Active Record antes de ativar o Login Unificado do Instagram.'
   hello: 'Olá, mundo'
   administrator_notifications:
+    whatsapp_disconnect:
+      subject: 'Sua conexão do WhatsApp foi encerrada: %{inbox_name} (%{phone_number})'
+      greeting: 'Olá,'
+      intro: 'Uma conexão do WhatsApp foi encerrada.'
+      inbox: 'Caixa de entrada: %{inbox_name}'
+      phone_number: 'Número: %{phone_number}'
+      instructions: 'Reconecte o WhatsApp para continuar recebendo mensagens.'
+      action: 'Reconectar o WhatsApp'
+      sent_by: 'Este e-mail foi enviado por'
     captain:
       response_usage_alert:
         subject: 'Seus créditos do Captain estão acabando'
@@ -82,6 +91,10 @@ pt_BR:
       not_editable: 'Só é possível editar mensagens de texto enviadas ao WhatsApp pelo Evolution GO.'
       window_expired: 'O WhatsApp só permite editar uma mensagem até 15 minutos depois do envio.'
       provider_failed: 'O WhatsApp não aceitou a edição. Verifique a conexão da caixa de entrada e tente novamente.'
+    message_reaction:
+      invalid_reaction: 'A reação precisa ser um único emoji.'
+      not_reactable: 'Só é possível reagir a mensagens entregues no WhatsApp pelo Evolution GO.'
+      provider_failed: 'O WhatsApp não aceitou a reação. Verifique a conexão da caixa de entrada e tente novamente.'
     notification_subscription:
       voip_attributes_required: Uma assinatura push VoIP precisa de um device_id e um push_token
     account:
@@ -131,6 +144,8 @@ pt_BR:
       data_type:
         invalid: Tipo de dado inválido
     crm:
+      pipelines:
+        stage_has_deals: 'A etapa "%{stage}" tem negócios e não pode ser removida. Mova ou exclua os negócios primeiro.'
       reports:
         pipeline_required: 'Selecione um funil'
     contacts:
@@ -199,6 +214,7 @@ pt_BR:
           not_claimed: 'A ligação precisa ser assumida antes de ser atendida.'
           answer_failed: 'O Evolution GO não conseguiu atender a ligação. Quem ligou pode ter desligado.'
           reject_failed: 'O Evolution GO não conseguiu recusar a ligação. Tente novamente.'
+        send_timeout: 'O Evolution GO não confirmou o envio a tempo. A mensagem ainda pode ser entregue em alguns minutos: confira no WhatsApp antes de reenviar.'
         groups:
           groups_unsupported: 'Os grupos do WhatsApp só estão disponíveis em caixas de entrada Evolution GO.'
           groups_disabled: 'Os grupos estão desligados nesta caixa de entrada. Ligue-os antes nas configurações da caixa de entrada.'

@@ -8,6 +8,9 @@ class TriggerScheduledItemsJob < ApplicationJob
       Campaigns::TriggerOneoffCampaignJob.perform_later(campaign)
     end
 
+    # Job to restart WhatsApp campaigns whose delivery stopped mid-run
+    Campaigns::RestartStalledDeliveriesJob.perform_later
+
     # Job to reopen snoozed conversations
     Conversations::ReopenSnoozedConversationsJob.perform_later
 

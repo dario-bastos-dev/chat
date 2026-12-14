@@ -4,10 +4,17 @@ import MessageContextMenu from '../MessageContextMenu.vue';
 
 withFullI18n();
 
-const mountMenu = enabledOptions =>
+const dispatch = vi.fn();
+
+const mountMenu = (enabledOptions, contentAttributes = {}) =>
   mount(MessageContextMenu, {
     props: {
-      message: { id: 1, content: 'Hello', conversation_id: 2 },
+      message: {
+        id: 1,
+        content: 'Hello',
+        conversation_id: 2,
+        content_attributes: contentAttributes,
+      },
       isOpen: true,
       enabledOptions,
       contextMenuPosition: { x: 10, y: 20 },
@@ -16,6 +23,7 @@ const mountMenu = enabledOptions =>
     global: {
       mocks: {
         $store: {
+          dispatch,
           getters: {
             'accounts/getAccount': () => ({}),
             getCurrentAccountId: 1,
@@ -47,6 +55,46 @@ describe('MessageContextMenu', () => {
 
     expect(wrapper.emitted('forwardEmail')).toHaveLength(1);
     expect(wrapper.emitted('close')).toHaveLength(1);
+  });
+
+  describe('reactions', () => {
+    beforeEach(() => dispatch.mockReset().mockResolvedValue());
+
+    // Matched by text: jsdom selectors mishandle emoji outside the basic plane.
+    const reactionButton = (wrapper, emoji) =>
+      wrapper.findAll('button').find(button => button.text() === emoji);
+
+    it('only offers reactions when they are enabled', () => {
+      expect(reactionButton(mountMenu({ copy: true }), '👍')).toBeUndefined();
+      expect(reactionButton(mountMenu({ react: true }), '👍')).toBeDefined();
+    });
+
+    it('reacts with the picked emoji and closes the menu', async () => {
+      const wrapper = mountMenu({ react: true });
+
+      await reactionButton(wrapper, '❤️').trigger('click');
+
+      expect(dispatch).toHaveBeenCalledWith('reactToMessage', {
+        conversationId: 2,
+        messageId: 1,
+        reaction: '❤️',
+      });
+      expect(wrapper.emitted('close')).toHaveLength(1);
+    });
+
+    it('takes the business reaction back when its emoji is picked again', async () => {
+      const wrapper = mountMenu(
+        { react: true },
+        { reactions: [{ emoji: '👍', fromMe: true }] }
+      );
+
+      await reactionButton(wrapper, '👍').trigger('click');
+
+      expect(dispatch).toHaveBeenCalledWith(
+        'reactToMessage',
+        expect.objectContaining({ reaction: '' })
+      );
+    });
   });
 
   it('hides forward email when it is not enabled', () => {
