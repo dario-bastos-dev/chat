@@ -34,6 +34,7 @@
       "PICKED_BY": "Picked by",
       "DIALED_BY": "Dialed by",
       "ANSWERED": "Answered",
+      "ANSWERED_ON_PHONE": "Answered on the phone",
       "RINGING": "Ringing",
       "IN_PROGRESS": "In progress",
       "NO_AGENT": "No agent answered this call",

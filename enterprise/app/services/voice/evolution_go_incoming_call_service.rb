@@ -66,7 +66,13 @@ class Voice::EvolutionGoIncomingCallService
   def terminated
     return record_terminate_tombstone if call.nil?
 
-    Voice::EvolutionGoCallService.new(call: call).finish!('remote_end')
+    end_reason = accepted_on_phone? ? Voice::EvolutionGoCallService::ACCEPTED_ELSEWHERE : 'remote_end'
+    Voice::EvolutionGoCallService.new(call: call).finish!(end_reason)
+  end
+
+  # EvoGO is told the call ended here when the account's phone, or another linked device, takes it.
+  def accepted_on_phone?
+    call.incoming? && call.ringing? && data['Reason'] == Voice::EvolutionGoCallService::ACCEPTED_ELSEWHERE
   end
 
   # EvoGO delivers webhooks concurrently, so a caller who hangs up at once can have the terminate

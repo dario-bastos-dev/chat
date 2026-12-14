@@ -10,6 +10,8 @@ class Voice::EvolutionGoCallService
   CLIENT_END_REASONS = %w[agent_hangup remote_end stream_closed].freeze
   CALL_LOST = 'call_lost'.freeze
   AGENT_REJECTED = 'agent_rejected'.freeze
+  # A received call taken on another device of the WhatsApp account, such as its phone.
+  ACCEPTED_ELSEWHERE = 'accepted_elsewhere'.freeze
   # Ends after which EvoGO may still hold the call, so it is released there too.
   RELEASE_REASONS = %w[agent_hangup stream_closed].freeze
 
@@ -95,11 +97,14 @@ class Voice::EvolutionGoCallService
     provider_service.reject_call(call.provider_call_id, call.meta&.dig('call_creator'))
   end
 
-  # An answered call is completed with its duration; one never answered went unanswered.
+  # An answered call is completed with its duration, which is unknown for one answered on the
+  # phone; one never answered went unanswered.
   def close_call!(end_reason)
     attrs = { end_reason: end_reason, meta: ended_meta }
     if call.in_progress?
       update_call!('completed', **attrs, duration_seconds: (Time.current - call.started_at).to_i)
+    elsif end_reason == ACCEPTED_ELSEWHERE
+      update_call!('completed', **attrs)
     else
       update_call!('no_answer', **attrs)
     end

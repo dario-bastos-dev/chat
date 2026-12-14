@@ -107,6 +107,9 @@ const wasDeclinedByAgent = computed(
     isMissedInbound.value &&
     endReason.value === VOICE_CALL_END_REASON.AGENT_REJECTED
 );
+const wasAnsweredOnPhone = computed(
+  () => endReason.value === VOICE_CALL_END_REASON.ACCEPTED_ELSEWHERE
+);
 const acceptedByAgentId = computed(() => call.value?.acceptedByAgentId);
 const conversationAssignee = computed(() => {
   const conversation = store.getters.getConversationById?.(
@@ -154,6 +157,7 @@ const handledBy = computed(() =>
 );
 
 const labelKey = computed(() => {
+  if (wasAnsweredOnPhone.value) return 'CONVERSATION.VOICE_CALL.INCOMING_CALL';
   if (LABEL_MAP[status.value]) return LABEL_MAP[status.value];
   if (isFailed.value) {
     return isOutbound.value
@@ -168,6 +172,9 @@ const labelKey = computed(() => {
 });
 
 const subtext = computed(() => {
+  if (wasAnsweredOnPhone.value) {
+    return t('CONVERSATION.VOICE_CALL.ANSWERED_ON_PHONE');
+  }
   // Completed: "Handled by {agent} · 0:42" (drops either part when absent).
   if (status.value === VOICE_CALL_STATUS.COMPLETED) {
     return [handledBy.value, formattedDuration.value]

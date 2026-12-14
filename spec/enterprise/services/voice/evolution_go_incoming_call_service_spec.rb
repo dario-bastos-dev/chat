@@ -143,6 +143,36 @@ RSpec.describe Voice::EvolutionGoIncomingCallService do
       )
     end
 
+    it 'records a call taken on the phone as answered there, not as missed, and stops it ringing' do
+      handle('CallOffer', offer)
+
+      handle('CallTerminate', { 'CallID' => 'CALL1', 'Reason' => 'accepted_elsewhere' })
+
+      expect(incoming_call).to have_attributes(status: 'completed', end_reason: 'accepted_elsewhere', accepted_by_agent_id: nil)
+      expect(incoming_call).not_to be_missed
+      expect(incoming_call.message.content_attributes.dig('data', 'status')).to eq('completed')
+      expect(ActionCable.server).to have_received(:broadcast).with(
+        "account_#{account.id}", hash_including(event: 'voice_call.ended')
+      )
+    end
+
+    it 'still records a call declined on the phone as missed' do
+      handle('CallOffer', offer)
+
+      handle('CallTerminate', { 'CallID' => 'CALL1', 'Reason' => 'rejected_elsewhere' })
+
+      expect(incoming_call).to have_attributes(status: 'no_answer', end_reason: 'remote_end')
+    end
+
+    it 'keeps a call an agent is on as theirs' do
+      handle('CallOffer', offer)
+      incoming_call.update!(status: 'in_progress', started_at: 10.seconds.ago, accepted_by_agent: agent)
+
+      handle('CallTerminate', { 'CallID' => 'CALL1', 'Reason' => 'accepted_elsewhere' })
+
+      expect(incoming_call).to have_attributes(status: 'completed', end_reason: 'remote_end', accepted_by_agent_id: agent.id)
+    end
+
     # EvoGO delivers webhooks concurrently, so a caller who hangs up at once can end the call
     # before its offer is handled.
     it 'keeps a late offer from ringing for a call that already ended' do

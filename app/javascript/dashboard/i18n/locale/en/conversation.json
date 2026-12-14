@@ -238,6 +238,7 @@
       "MISSED_CALL_NOBODY_ONLINE": "Nobody was online",
       "CALL_ENDED": "Call ended",
       "HANDLED_BY": "Handled by {agentName}",
+      "ANSWERED_ON_PHONE": "Answered on the phone",
       "NOT_ANSWERED_YET": "Not answered yet",
       "CALLING": "Calling…",
       "THEY_ANSWERED": "They answered",

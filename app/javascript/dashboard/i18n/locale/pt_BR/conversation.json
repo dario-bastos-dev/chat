@@ -235,6 +235,7 @@
       "MISSED_CALL_DECLINED_BY": "Recusado por {agentName}",
       "CALL_ENDED": "Chamada encerrada",
       "HANDLED_BY": "Atendido por {agentName}",
+      "ANSWERED_ON_PHONE": "Atendida pelo celular",
       "NOT_ANSWERED_YET": "Ainda não respondido",
       "CALLING": "Chamando…",
       "THEY_ANSWERED": "Eles responderam",

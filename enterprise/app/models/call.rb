@@ -83,7 +83,7 @@ class Call < ApplicationRecord
 
   # Providers can report a caller hangup during ringing as completed or failed.
   def missed?
-    return false unless incoming?
+    return false if !incoming? || end_reason == Voice::EvolutionGoCallService::ACCEPTED_ELSEWHERE
 
     status == 'no_answer' || (%w[completed failed].include?(status) && !answered_by_agent?)
   end

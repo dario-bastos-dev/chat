@@ -72,7 +72,7 @@ const mountBubble = () =>
     global: { stubs: { BaseBubble: { template: '<div><slot /></div>' } } },
   });
 
-describe('VoiceCall bubble: calling back a missed Evolution GO call', () => {
+describe('VoiceCall bubble of a received Evolution GO call', () => {
   beforeEach(() => {
     setActivePinia(createPinia());
     mocks.isEvolutionGoInitiating = ref(false);
@@ -124,6 +124,23 @@ describe('VoiceCall bubble: calling back a missed Evolution GO call', () => {
     await flushPromises();
 
     expect(useAlert).toHaveBeenCalledWith('WhatsApp disconnected');
+  });
+
+  it('says a call was answered on the phone, with nothing to call back', () => {
+    mocks.messageContext.call = ref({
+      status: VOICE_CALL_STATUS.COMPLETED,
+      direction: VOICE_CALL_DIRECTION.INCOMING,
+      provider: VOICE_CALL_PROVIDERS.EVOLUTION_GO,
+      endReason: 'accepted_elsewhere',
+    });
+
+    const wrapper = mountBubble();
+
+    expect(wrapper.text()).toContain('CONVERSATION.VOICE_CALL.INCOMING_CALL');
+    expect(wrapper.text()).toContain(
+      'CONVERSATION.VOICE_CALL.ANSWERED_ON_PHONE'
+    );
+    expect(wrapper.find('button').exists()).toBe(false);
   });
 
   it('disables the button while a call is being dialed', () => {
