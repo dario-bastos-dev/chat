@@ -29,6 +29,15 @@ pt_BR:
     encryption_required: 'Configure as chaves de criptografia do Active Record antes de ativar o Login Unificado do Instagram.'
   hello: 'Olá, mundo'
   administrator_notifications:
+    whatsapp_disconnect:
+      subject: 'Sua conexão do WhatsApp foi encerrada: %{inbox_name} (%{phone_number})'
+      greeting: 'Olá,'
+      intro: 'Uma conexão do WhatsApp foi encerrada.'
+      inbox: 'Caixa de entrada: %{inbox_name}'
+      phone_number: 'Número: %{phone_number}'
+      instructions: 'Reconecte o WhatsApp para continuar recebendo mensagens.'
+      action: 'Reconectar o WhatsApp'
+      sent_by: 'Este e-mail foi enviado por'
     captain:
       response_usage_alert:
         subject: 'Seus créditos do Captain estão acabando'
