@@ -144,6 +144,7 @@ class ReportingEventListener < BaseListener
     return unless conversation.inbox.active_bot?
     # We don't want to create a bot_resolved event if there is user interaction on the conversation
     return if conversation.messages.exists?(message_type: :outgoing, sender_type: 'User')
+    return if conversation.messages.outgoing.where(sender_type: nil).any?(&:external_echo?)
 
     bot_resolved_event = reporting_event.dup
     bot_resolved_event.name = 'conversation_bot_resolved'

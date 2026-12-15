@@ -31,9 +31,13 @@ const EVOLUTION_GO_INBOX = {
   provider: 'evolution_go',
 };
 
-const mountMessage = ({ inbox = EVOLUTION_GO_INBOX, ...props } = {}) => {
+const mountMessage = (
+  { inbox = EVOLUTION_GO_INBOX, ...props } = {},
+  global = {}
+) => {
   inboxes.current = inbox;
   return shallowMount(Message, {
+    global,
     props: {
       id: 1,
       messageType: MESSAGE_TYPES.INCOMING,
@@ -113,6 +117,36 @@ describe('Message', () => {
       });
 
       expect(wrapper.findComponent(MessageReactions).exists()).toBe(false);
+    });
+  });
+
+  describe('sent outside the dashboard', () => {
+    const avatarTooltip = inbox => {
+      const tooltip = vi.fn();
+      mountMessage(
+        {
+          inbox,
+          messageType: MESSAGE_TYPES.OUTGOING,
+          contentAttributes: { externalEcho: true },
+        },
+        { directives: { tooltip: (_, { value }) => tooltip(value) } }
+      );
+      return tooltip;
+    };
+
+    it.each(['evolution', 'evolution_go'])(
+      'says it came from WhatsApp on the %s provider',
+      provider => {
+        expect(
+          avatarTooltip({ ...EVOLUTION_GO_INBOX, provider })
+        ).toHaveBeenCalledWith('CONVERSATION.SENT_FROM_WHATSAPP');
+      }
+    );
+
+    it('keeps the message window advisory on the official provider', () => {
+      expect(
+        avatarTooltip({ ...EVOLUTION_GO_INBOX, provider: 'whatsapp_cloud' })
+      ).toHaveBeenCalledWith('CONVERSATION.NATIVE_APP_ADVISORY');
     });
   });
 });

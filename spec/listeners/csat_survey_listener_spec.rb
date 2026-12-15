@@ -36,6 +36,29 @@ describe CsatSurveyListener do
     end
   end
 
+  describe '#message_created' do
+    let(:event_name) { 'message.created' }
+
+    before do
+      conversation.update!(additional_attributes: { 'csat_flow' => { 'step' => 'question' } })
+    end
+
+    it 'ends the flow when the team replies outside the dashboard' do
+      echo = create(:message, :bot_message, account: account, inbox: inbox, conversation: conversation,
+                                            content_attributes: { external_echo: true })
+      listener.message_created(Events::Base.new(event_name, Time.zone.now, message: echo))
+
+      expect(conversation.reload.additional_attributes).not_to have_key('csat_flow')
+    end
+
+    it 'keeps the flow when the message is automated' do
+      bot_message = create(:message, :bot_message, account: account, inbox: inbox, conversation: conversation)
+      listener.message_created(Events::Base.new(event_name, Time.zone.now, message: bot_message))
+
+      expect(conversation.reload.additional_attributes).to have_key('csat_flow')
+    end
+  end
+
   describe '#conversation_status_changed' do
     let(:event_name) { 'conversation.status_changed' }
     let(:csat_service) { double }

@@ -228,7 +228,7 @@ class Whatsapp::IncomingMessageEvolutionService
 
   # Build content_attributes hash, including in_reply_to if present
   def message_content_attributes
-    attrs = {}
+    attrs = from_me? ? { external_echo: true } : {}
     attrs[:in_reply_to_external_id] = in_reply_to_external_id if in_reply_to_external_id.present?
     attrs
   end
@@ -409,8 +409,8 @@ class Whatsapp::IncomingMessageEvolutionService
         source_id: message_id,
         created_at: message_timestamp,
         content_attributes: message_content_attributes,
-        # Assign to the conversation assignee (agent) if available, otherwise nil (system/bot)
-        sender: @conversation.assignee
+        # WhatsApp does not tell who typed an echo, so it is not credited to the assignee.
+        sender: nil
       )
     else
       # Message received from contact (incoming)

@@ -970,6 +970,15 @@ RSpec.describe ConversationReplyMailer do
         expect(mail.in_reply_to).to eq("account/#{conversation.account.id}/conversation/#{conversation.uuid}@#{domain}")
       end
 
+      it 'names the inbox on transcript messages sent outside the dashboard' do
+        conversation.inbox.update!(name: 'Administrativo')
+        create(:message, :bot_message, conversation: conversation, account: new_account, content_attributes: { external_echo: true })
+
+        transcript = described_class.conversation_transcript(conversation, 'customer@example.com').deliver_now
+
+        expect(transcript.decoded).to include('<b>Administrativo</b>')
+      end
+
       it 'applies inbox branded email layout to conversation transcript' do
         new_account.enable_features!(:branded_email_templates)
         create(

@@ -390,7 +390,8 @@ class Whatsapp::UpdateMessageEvolutionService
       content: '', # Content is the media itself
       message_type: :outgoing,
       source_id: key_id,
-      sender: conversation.assignee
+      # WhatsApp does not tell who sent an echo, so it is not credited to the assignee.
+      content_attributes: { external_echo: true }
     )
 
     Rails.logger.info "[EVOLUTION MEDIA RECOVERY] Created outgoing message #{message.id} in conversation #{conversation.id}"

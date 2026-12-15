@@ -16,7 +16,7 @@ class ConversationDrop < BaseDrop
   def recent_messages
     @obj.try(:recent_messages).map do |message|
       {
-        'sender' => message_sender_name(message.sender),
+        'sender' => message_sender_name(message),
         'content' => render_message_content(transform_user_mention_content(message.content)),
         'attachments' => message.attachments.map(&:file_url)
       }
@@ -30,7 +30,10 @@ class ConversationDrop < BaseDrop
 
   private
 
-  def message_sender_name(sender)
+  def message_sender_name(message)
+    return message.inbox.name if message.external_echo?
+
+    sender = message.sender
     return 'Bot' if sender.blank?
     return contact_name if sender.instance_of?(Contact)
 

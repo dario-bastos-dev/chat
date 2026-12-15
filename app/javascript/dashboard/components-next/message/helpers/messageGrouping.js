@@ -24,6 +24,14 @@ export const shouldGroupWithNext = (current, next) => {
 
   if (currentMessageType !== nextMessageType) return false;
 
+  // A message sent outside the dashboard has no sender, and neither does an automated one.
+  if (
+    !!next.contentAttributes?.externalEcho !==
+    !!current.contentAttributes?.externalEcho
+  ) {
+    return false;
+  }
+
   // Every message of a group chat shares one sender, the group itself, so the participant is the
   // only thing that tells two people apart. Without this they would merge into a single block.
   if (
