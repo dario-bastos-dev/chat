@@ -446,6 +446,13 @@ const isEvolutionGoInbox = computed(
     inbox.value.provider === 'evolution_go'
 );
 
+const isEvolutionInbox = computed(
+  () =>
+    isEvolutionGoInbox.value ||
+    (inbox.value.channel_type === INBOX_TYPES.WHATSAPP &&
+      inbox.value.provider === 'evolution')
+);
+
 const isFailedOrProcessing = computed(
   () =>
     props.status === MESSAGE_STATUS.FAILED ||
@@ -632,7 +639,11 @@ const avatarInfo = computed(() => {
 
 const avatarTooltip = computed(() => {
   if (props.contentAttributes?.externalEcho) {
-    return replaceInstallationName(t('CONVERSATION.NATIVE_APP_ADVISORY'));
+    // Evolution has no message window to maintain, so the native app advisory does not apply.
+    const advisory = isEvolutionInbox.value
+      ? t('CONVERSATION.SENT_FROM_WHATSAPP')
+      : t('CONVERSATION.NATIVE_APP_ADVISORY');
+    return replaceInstallationName(advisory);
   }
   if (avatarInfo.value.name === '') return '';
   return `${t('CONVERSATION.SENT_BY')} ${avatarInfo.value.name}`;

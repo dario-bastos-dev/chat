@@ -72,7 +72,7 @@ class LlmFormatter::ConversationLlmFormatter < LlmFormatter::DefaultLlmFormatter
              when 'Contact'
                'User'
              else
-               'Bot'
+               message.external_echo? ? 'Support Agent' : 'Bot'
              end
     sender = "[Private Note] #{sender}" if message.private?
     "#{sender}: #{message.content_for_llm}\n"

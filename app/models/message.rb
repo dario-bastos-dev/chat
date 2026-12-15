@@ -438,7 +438,7 @@ class Message < ApplicationRecord
       !forwarded? &&
       content_attributes['automation_rule_id'].blank? &&
       additional_attributes['campaign_id'].blank? &&
-      (sender.is_a?(User) || content_attributes['external_echo'].present?)
+      (sender.is_a?(User) || external_echo?)
   end
 
   def bot_response?
