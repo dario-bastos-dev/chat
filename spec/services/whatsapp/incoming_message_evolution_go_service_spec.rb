@@ -41,6 +41,8 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
       expect(message.source_id).to eq('wamid-1')
       expect(message.message_type).to eq('incoming')
       expect(message.conversation.contact.name).to eq('Alex')
+      expect(message.sender).to eq(message.conversation.contact)
+      expect(message.content_attributes).not_to have_key('external_echo')
     end
 
     it 'records the author jid so a later reply can quote it' do
@@ -640,6 +642,26 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
       expect(message.message_type).to eq('outgoing')
       expect(message.conversation.contact_id).not_to eq(owner_contact_inbox.contact_id)
       expect(message.conversation.contact.phone_number).to eq('+5511988887777')
+    end
+
+    it 'does not credit the message to the conversation assignee' do
+      service.perform
+      agent = create(:user, account: inbox.account)
+      inbox.conversations.last.update!(assignee: agent)
+
+      echo = params.deep_merge('data' => { 'Info' => { 'ID' => 'wamid-from-me-2' } })
+      described_class.new(inbox: inbox, params: echo).perform
+
+      message = inbox.messages.find_by!(source_id: 'wamid-from-me-2')
+      expect(message.conversation.assignee).to eq(agent)
+      expect(message.sender).to be_nil
+      expect(message.content_attributes['external_echo']).to be(true)
+    end
+
+    it 'still counts as a reply from the team' do
+      service.perform
+
+      expect(inbox.conversations.last.first_reply_created_at).to be_present
     end
 
     it 'maps the contact lid from Chat, not the owner lid from Sender' do

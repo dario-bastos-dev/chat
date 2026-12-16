@@ -12,7 +12,7 @@ class CsatSurveyListener < BaseListener
   def message_created(event)
     message = extract_message_and_account(event)[0]
     return if message.private?
-    return message.conversation.clear_csat_flow_state! if message.outgoing? && message.sender_type == 'User'
+    return message.conversation.clear_csat_flow_state! if message.outgoing? && (message.sender_type == 'User' || message.external_echo?)
     return unless message.incoming?
 
     CsatFlowService.new(conversation: message.conversation).handle_reply(message.content)

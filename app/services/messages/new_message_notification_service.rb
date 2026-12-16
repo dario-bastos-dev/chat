@@ -10,7 +10,12 @@ class Messages::NewMessageNotificationService
 
   private
 
-  delegate :conversation, :sender, :account, to: :message
+  delegate :conversation, :account, to: :message
+
+  # An external echo has no sender. It is the team's own message, so the assignee is not alerted about it.
+  def sender
+    message.external_echo? ? conversation.assignee : message.sender
+  end
 
   def notify_conversation_assignee
     return if conversation.assignee.blank?

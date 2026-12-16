@@ -781,7 +781,8 @@ class Whatsapp::IncomingMessageEvolutionGoService
       created_at: message_timestamp,
       content_attributes: message_content_attributes,
       message_type: from_me? ? :outgoing : :incoming,
-      sender: from_me? ? @conversation.assignee : @contact
+      # WhatsApp does not tell who typed an echo, so it is not credited to the assignee.
+      sender: from_me? ? nil : @contact
     }
   end
 
@@ -789,7 +790,7 @@ class Whatsapp::IncomingMessageEvolutionGoService
   # The model callback ensure_in_reply_to will resolve the external_id
   # to the internal message ID automatically.
   def message_content_attributes
-    attrs = {}
+    attrs = from_me? ? { external_echo: true } : {}
     attrs[:in_reply_to_external_id] = quoted_message_id if quoted_message_id.present?
     # Author of this message, so a later reply can quote it without guessing the addressing
     # mode. WhatsApp rejects a quote whose participant is in the wrong form.

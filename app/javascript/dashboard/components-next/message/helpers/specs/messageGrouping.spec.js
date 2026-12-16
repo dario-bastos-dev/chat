@@ -36,6 +36,18 @@ describe('shouldGroupWithNext', () => {
     expect(shouldGroupWithNext(list[0], list[1])).toBe(false);
   });
 
+  it('keeps a message sent outside the dashboard apart from an automated one', () => {
+    const echo = message({
+      senderId: null,
+      contentAttributes: { externalEcho: true },
+    });
+    const automated = message({ senderId: null, contentAttributes: {} });
+
+    expect(shouldGroupWithNext(echo, automated)).toBe(false);
+    expect(shouldGroupWithNext(automated, echo)).toBe(false);
+    expect(shouldGroupWithNext(echo, echo)).toBe(true);
+  });
+
   it('keeps two participants of a group apart even though the chat is one contact', () => {
     const list = [
       message({

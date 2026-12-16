@@ -23,6 +23,12 @@ module MessageFilterHelpers
     content_attributes['csat_flow_reply'].present?
   end
 
+  # Sent by the team outside the dashboard, e.g. from the phone or WhatsApp Web. There is no telling
+  # who typed it, so it has no sender.
+  def external_echo?
+    content_attributes['external_echo'].present?
+  end
+
   def conversation_transcriptable?
     (incoming? || outgoing?) && !forwarded?
   end

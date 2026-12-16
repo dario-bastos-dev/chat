@@ -59,6 +59,14 @@ RSpec.describe LlmFormatter::ConversationLlmFormatter do
       end
     end
 
+    context 'when the team replied outside the dashboard' do
+      it 'labels the message as coming from a support agent' do
+        create(:message, :bot_message, conversation: conversation, content: 'Sent from the phone', content_attributes: { external_echo: true })
+
+        expect(formatter.format).to include('Support Agent: Sent from the phone')
+      end
+    end
+
     context 'when include_contact_details is true' do
       it 'includes contact details' do
         expected_output = [

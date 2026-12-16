@@ -111,5 +111,24 @@ describe Messages::NewMessageNotificationService do
                                             secondary_actor: message)).not_to exist
       end
     end
+
+    context 'when message was sent outside the dashboard' do
+      let(:message) do
+        create(:message, :bot_message, conversation: conversation, account: account, content_attributes: { external_echo: true })
+      end
+
+      before do
+        described_class.new(message: message).perform
+      end
+
+      it 'does not notify the assignee' do
+        expect(assignee.notifications.where(secondary_actor: message)).not_to exist
+      end
+
+      it 'notifies the other participating users' do
+        expect(participating_agent_1.notifications.where(notification_type: 'participating_conversation_new_message',
+                                                         secondary_actor: message)).to exist
+      end
+    end
   end
 end
