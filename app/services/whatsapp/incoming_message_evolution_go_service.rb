@@ -91,6 +91,7 @@ class Whatsapp::IncomingMessageEvolutionGoService
     set_contact
     set_contact_avatar
     save_lid_mapping_if_needed
+    lookup_lid_if_unknown
     set_conversation
     sync_group_participants
     create_message
@@ -608,6 +609,15 @@ class Whatsapp::IncomingMessageEvolutionGoService
     )
   rescue StandardError => e
     Rails.logger.error "[EVOLUTION_GO MSG] LID mapping save failed: #{e.message}"
+  end
+
+  # A chat opened by phone carries no LID until the contact answers, and that answer may carry the
+  # LID alone. The pair has to be known before then, or the reply mints a second contact.
+  def lookup_lid_if_unknown
+    return if is_group?
+    return if payload_lid_source_id.present?
+
+    Whatsapp::EvolutionGoLidLookupJob.perform_unless_known(inbox, @contact, contact_jid)
   end
 
   # Resolve a @lid JID to a phone@s.whatsapp.net JID via the mapping table

@@ -570,6 +570,27 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     nil
   end
 
+  # The LID WhatsApp assigned to a phone number, e.g. "34149402468477@lid". /user/info asks the
+  # WhatsApp servers for it, so it answers even for a number this instance has never heard from.
+  def fetch_lid(phone_jid)
+    return nil unless evolution_go_configured? && instance_token.present?
+
+    response = evolution_request(
+      :post,
+      "#{api_base_url}/user/info",
+      headers: instance_headers,
+      body: { number: [phone_jid] }.to_json,
+      timeout: 15
+    )
+    return nil unless response.success?
+
+    users = response.parsed_response.dig('data', 'Users')
+    users.values.first&.dig('LID') if users.is_a?(Hash)
+  rescue StandardError => e
+    Rails.logger.error "[EVOLUTION_GO] Fetch LID error: #{e.message}"
+    nil
+  end
+
   # --- Messaging ---
 
   def send_message(phone_number_or_jid, message)
@@ -591,6 +612,7 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     sent_id = send_plain_message(formatted_number, message) if sent_id == :not_rich
 
     record_send_failure(message) if sent_id.blank?
+    lookup_recipient_lid(formatted_number, message) if sent_id.present?
     sent_id
   end
 
@@ -833,6 +855,14 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
       @send_error = I18n.t('errors.whatsapp.evolution_go.invalid_number', number: phone_number_or_jid)
     end
     formatted_number
+  end
+
+  # The contact may answer by LID alone, so it is looked up as soon as a chat goes out by phone
+  # instead of waiting for an echo that carries it.
+  def lookup_recipient_lid(formatted_number, message)
+    Whatsapp::EvolutionGoLidLookupJob.perform_unless_known(
+      whatsapp_channel.inbox, message.conversation&.contact, format_recipient_jid(formatted_number)
+    )
   end
 
   # The send jobs only see a nil id and would fall back to a generic "check the connection"
@@ -1333,7 +1363,11 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   def identifier_jid(source_id)
     contact_inbox = whatsapp_channel.inbox.contact_inboxes.find_by(source_id: source_id)
     jid = known_jid(contact_inbox&.contact&.identifier)
-    jid if jid.to_s.start_with?("#{source_id}@")
+    return jid if jid.to_s.start_with?("#{source_id}@")
+
+    # A LID contact merged into the one that holds the phone keeps its LID source_id, while the
+    # merged contact's identifier names the phone. The mapping still says those digits are a LID.
+    "#{source_id}@lid" if Channel::WhatsappLidMapping.exists?(account_id: whatsapp_channel.account_id, lid: source_id)
   end
 
   # delay_time is stored in seconds. Older builds stored milliseconds and told the two apart by

@@ -606,6 +606,79 @@ describe Whatsapp::IncomingMessageEvolutionGoService do
     end
   end
 
+  # A lead created by hand (or by a form) is written to by phone, and the reply may come back
+  # carrying the lid alone. The lid has to be tied to the phone before that reply arrives.
+  describe 'a chat opened by phone and answered by lid alone' do
+    let!(:phone_contact) do
+      create(:contact, account: inbox.account, name: 'Alexandre', phone_number: '+12369902919', identifier: nil)
+    end
+    let!(:phone_conversation) do
+      contact_inbox = create(:contact_inbox, contact: phone_contact, inbox: inbox, source_id: '12369902919')
+      create(:conversation, inbox: inbox, contact: phone_contact, contact_inbox: contact_inbox)
+    end
+    let(:echo_params) do
+      {
+        'event' => 'Message',
+        'data' => {
+          'Info' => {
+            'ID' => 'wamid-first-contact', 'IsFromMe' => true, 'IsGroup' => false,
+            'Chat' => '12369902919@s.whatsapp.net', 'Sender' => '246085134118923@lid',
+            'SenderAlt' => '', 'RecipientAlt' => '', 'Type' => 'text'
+          },
+          'Message' => { 'conversation' => 'Olá, Alexandre!' }
+        }
+      }
+    end
+    let(:lid_reply_params) do
+      {
+        'event' => 'Message',
+        'data' => {
+          'Info' => {
+            'ID' => 'wamid-lid-reply', 'IsFromMe' => false, 'IsGroup' => false,
+            'Sender' => '34149402468477@lid', 'SenderAlt' => '', 'Chat' => '34149402468477@lid',
+            'PushName' => 'Alexandre Soria', 'Type' => 'text'
+          },
+          'Message' => { 'conversation' => 'Estou em Quebec' }
+        }
+      }
+    end
+
+    before do
+      create(:installation_config, name: 'EVOLUTIONGO_API_URL', value: 'https://evogo.test')
+      create(:installation_config, name: 'EVOLUTIONGO_API_TOKEN', value: 'global-token')
+      GlobalConfig.clear_cache
+      stub_request(:post, 'https://evogo.test/user/info')
+        .to_return(status: 200,
+                   body: { data: { Users: { '12369902919@s.whatsapp.net' => { LID: '34149402468477@lid' } } } }.to_json,
+                   headers: { 'Content-Type' => 'application/json' })
+    end
+
+    it 'looks the lid up when the echo names only the phone' do
+      expect { described_class.new(inbox: inbox, params: echo_params).perform }
+        .to have_enqueued_job(Whatsapp::EvolutionGoLidLookupJob)
+        .with(inbox, phone_contact, '12369902919@s.whatsapp.net')
+    end
+
+    it 'delivers the reply to the contact that holds the phone' do
+      perform_enqueued_jobs(only: Whatsapp::EvolutionGoLidLookupJob) do
+        described_class.new(inbox: inbox, params: echo_params).perform
+      end
+
+      expect { described_class.new(inbox: inbox, params: lid_reply_params).perform }.not_to change(Contact, :count)
+      expect(inbox.messages.find_by!(source_id: 'wamid-lid-reply').conversation).to eq(phone_conversation)
+    end
+
+    it 'does not look the lid up again once it is known' do
+      perform_enqueued_jobs(only: Whatsapp::EvolutionGoLidLookupJob) do
+        described_class.new(inbox: inbox, params: echo_params).perform
+      end
+
+      second_echo = echo_params.deep_merge('data' => { 'Info' => { 'ID' => 'wamid-second' } })
+      expect { described_class.new(inbox: inbox, params: second_echo).perform }
+        .not_to have_enqueued_job(Whatsapp::EvolutionGoLidLookupJob)
+    end
+  end
+
   # On an outgoing echo Sender holds the business's own @lid and the contact is named by Chat,
   # so anything scanning both directions at once resolves to the wrong person.
   describe 'outgoing echoes' do
