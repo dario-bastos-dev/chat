@@ -88,6 +88,8 @@ module Redis::RedisKeys
   EVOLUTION_GO_CALL_MUTEX = 'EVOLUTION_GO_CALL_MUTEX::%<inbox_id>d::%<call_id>s'.freeze
   # An Evolution GO call that ended before its offer was handled, so the late offer rings nobody
   EVOLUTION_GO_CALL_TERMINATE_TOMBSTONE = 'EVOLUTION_GO_CALL_TERMINATE_TOMBSTONE::%<call_id>s'.freeze
+  # A contact whose LID was just asked of Evolution GO, so the send and its echo ask only once
+  EVOLUTION_GO_LID_LOOKUP = 'EVOLUTION_GO_LID_LOOKUP::%<account_id>d::%<contact_id>d'.freeze
 
   ## Sempahores / Locks
   # We don't want to process messages from the same sender concurrently to prevent creating double conversations

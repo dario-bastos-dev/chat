@@ -4,9 +4,19 @@
 class Whatsapp::EvolutionGoLidLookupJob < ApplicationJob
   queue_as :low
 
+  # Asking WhatsApp about numbers in bulk is what gets unofficial clients banned, so a contact is
+  # asked at most once per interval: the send and its echo both trigger, and so does every message
+  # of a chat whose lookup failed.
+  LOOKUP_INTERVAL = 1.hour
+
+  # Known by contact, not by phone: WhatsApp still writes some Brazilian numbers without the ninth
+  # digit, so the mapping saved from a payload may spell the phone differently from the contact.
   def self.perform_unless_known(inbox, contact, phone_jid)
     return if contact.blank? || !phone_jid.to_s.end_with?('@s.whatsapp.net')
-    return if Channel::WhatsappLidMapping.by_phone(inbox.account_id, phone_jid.split('@').first).exists?
+    return if Channel::WhatsappLidMapping.exists?(account_id: inbox.account_id, contact_id: contact.id)
+
+    lock_key = format(Redis::RedisKeys::EVOLUTION_GO_LID_LOOKUP, account_id: inbox.account_id, contact_id: contact.id)
+    return unless Redis::Alfred.set(lock_key, true, nx: true, ex: LOOKUP_INTERVAL.to_i)
 
     perform_later(inbox, contact, phone_jid)
   end

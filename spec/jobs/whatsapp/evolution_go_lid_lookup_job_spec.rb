@@ -36,11 +36,28 @@ describe Whatsapp::EvolutionGoLidLookupJob do
         .to have_enqueued_job(described_class).with(inbox, contact, phone_jid)
     end
 
-    it 'skips a phone whose lid is already mapped' do
+    it 'skips a contact whose lid is already mapped' do
       Channel::WhatsappLidMapping.create!(lid: '34149402468477', phone_number: '12369902919',
                                           account: account, inbox: inbox, contact: contact)
 
       expect { described_class.perform_unless_known(inbox, contact, phone_jid) }.not_to have_enqueued_job(described_class)
+    end
+
+    # WhatsApp still addresses some Brazilian numbers without the ninth digit, so the mapping saved
+    # from a payload can hold a different spelling of the phone the contact was written to.
+    it 'skips a contact whose lid was mapped under another spelling of the phone' do
+      Channel::WhatsappLidMapping.create!(lid: '34149402468477', phone_number: '551188887777',
+                                          account: account, inbox: inbox, contact: contact)
+
+      expect { described_class.perform_unless_known(inbox, contact, '5511988887777@s.whatsapp.net') }
+        .not_to have_enqueued_job(described_class)
+    end
+
+    # The send and its echo both ask, and a campaign asks once per message.
+    it 'enqueues a single lookup while one is pending' do
+      expect do
+        2.times { described_class.perform_unless_known(inbox, contact, phone_jid) }
+      end.to have_enqueued_job(described_class).exactly(:once)
     end
 
     it 'skips a jid that is not a phone' do
