@@ -10,6 +10,7 @@ import Icon from 'dashboard/components-next/icon/Icon.vue';
 import AudioPlayer from 'dashboard/components-next/audio/AudioPlayer.vue';
 import {
   VOICE_CALL_DIRECTION,
+  VOICE_CALL_END_REASON,
   VOICE_CALL_STATUS,
 } from 'dashboard/components-next/message/constants';
 import CallStatusBadge from './CallStatusBadge.vue';
@@ -38,8 +39,12 @@ const contactName = computed(() => {
   ).replace(/^\+/, '');
 });
 
+const wasAnsweredOnPhone = computed(
+  () => props.call.endReason === VOICE_CALL_END_REASON.ACCEPTED_ELSEWHERE
+);
+
 const agentActionLabel = computed(() => {
-  if (!props.call.agent) return '';
+  if (!props.call.agent || wasAnsweredOnPhone.value) return '';
   if (kind.value === CALL_KIND.OUTGOING) return t('CALLS_PAGE.ROW.DIALED_BY');
   if (kind.value === CALL_KIND.INCOMING) return t('CALLS_PAGE.ROW.PICKED_BY');
   // Ongoing collapses direction, so resolve dialed-vs-picked from the raw value.
@@ -52,6 +57,7 @@ const agentActionLabel = computed(() => {
 });
 
 const resultLabel = computed(() => {
+  if (wasAnsweredOnPhone.value) return t('CALLS_PAGE.ROW.ANSWERED_ON_PHONE');
   if (kind.value === CALL_KIND.MISSED) return t('CALLS_PAGE.ROW.NO_AGENT');
   if (kind.value === CALL_KIND.NO_REPLY) {
     return t('CALLS_PAGE.ROW.NO_CONTACT_ANSWER');

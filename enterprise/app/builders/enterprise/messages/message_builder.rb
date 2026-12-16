@@ -7,7 +7,9 @@ module Enterprise::Messages::MessageBuilder
     super
   end
 
+  # Evolution GO inboxes take calls without the voice switch, as soon as the number is connected.
   def voice_call_inbox?
-    @conversation.inbox.channel.try(:voice_enabled?)
+    channel = @conversation.inbox.channel
+    channel.try(:voice_enabled?) || channel.try(:provider) == 'evolution_go'
   end
 end

@@ -75,8 +75,9 @@ module Enterprise::Api::V1::Accounts::InboxesController
   end
 
   # Call settings can be toggled on any voice-enabled inbox (WhatsApp calling or Twilio voice).
+  # Evolution GO inboxes call without a calling switch, but keep their own recording setting.
   def ensure_calling_supported
-    return true if @inbox.channel.try(:voice_enabled?)
+    return true if @inbox.channel.try(:voice_enabled?) || @inbox.channel.try(:provider) == 'evolution_go'
 
     render_could_not_create_error('Inbox does not support calling')
     false

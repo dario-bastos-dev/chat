@@ -401,6 +401,10 @@
       "SETTINGS": "Configurações"
     },
     "CHANNELS": "Canais",
+    "ACCEPT_CALLS": {
+      "TEXT": "Receber ligações",
+      "INFO_SHORT": "Receba ligações no painel e no aplicativo."
+    },
     "SET_AUTO_OFFLINE": {
       "TEXT": "Marcar offline automaticamente",
       "INFO_TEXT": "Deixe o sistema marcar você automaticamente quando você não estiver usando o app ou o painel de controle.",

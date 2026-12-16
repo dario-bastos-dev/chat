@@ -262,6 +262,19 @@ en:
         instance_not_configured: 'The Evolution GO instance of this inbox is not configured. Reconnect the inbox and try again.'
         missing_number: 'The contact has no WhatsApp number.'
         invalid_number: 'Invalid WhatsApp number: %{number}. Use digits only, with the country and area codes.'
+        calls:
+          not_connected: 'The WhatsApp of this inbox is not connected. Connect it to make calls.'
+          group_not_supported: 'Calls are only possible to one person, not to a group.'
+          invalid_end_reason: 'Unknown reason for ending the call.'
+          invalid_number: 'Evolution GO did not accept the number of this contact.'
+          not_on_whatsapp: 'This contact is not on WhatsApp.'
+          too_many_invalid_numbers: 'Too many calls to invalid numbers in a short time. Wait a few minutes and try again.'
+          voip_disabled: 'Calls are turned off on the Evolution GO server (CALL_VOIP_ENABLED).'
+          dial_failed: 'Evolution GO could not place the call. Try again in a moment.'
+          not_incoming: 'Only a received call can be accepted or declined.'
+          not_claimed: 'The call has to be taken before it is answered.'
+          answer_failed: 'Evolution GO could not answer the call. The caller may have hung up.'
+          reject_failed: 'Evolution GO could not decline the call. Try again.'
         send_timeout: 'Evolution GO did not confirm the send in time. The message may still be delivered in a few minutes: check WhatsApp before resending.'
         groups:
           groups_unsupported: 'WhatsApp groups are only available on Evolution GO inboxes.'
@@ -498,6 +511,7 @@ en:
         unknown_caller: 'Unknown caller'
         twilio: 'Voice Call'
         whatsapp: 'WhatsApp Call'
+        evolution_go: 'WhatsApp Call'
       delivery_status:
         error_code: 'Error code: %{error_code}'
     activity:

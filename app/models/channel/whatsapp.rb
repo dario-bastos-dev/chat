@@ -79,6 +79,13 @@ class Channel::Whatsapp < ApplicationRecord
     provider == 'whatsapp_cloud'
   end
 
+  # Evolution GO calls through the paired WhatsApp session itself, so there is no calling switch to
+  # turn on: a connected instance can dial. Kept apart from voice_enabled?, which means Meta's
+  # Calling API and drives its WebRTC flow.
+  def evolution_go_calling_enabled?
+    evolution_go_provider? && provider_config['connected'] == true
+  end
+
   # An Evolution GO inbox that has not opted in tells the instance to drop group events, so a group
   # there neither reaches the dashboard nor can be worked from it.
   def evolution_go_groups_enabled?
@@ -210,6 +217,7 @@ class Channel::Whatsapp < ApplicationRecord
   def merge_provider_config!(attributes = {}, remove = [])
     payload = attributes.stringify_keys
     removed = Array(remove).map(&:to_s)
+    connection_flipped = payload.key?('connected') && payload['connected'] != provider_config['connected']
 
     # rubocop:disable Rails/SkipsModelValidations
     Channel::Whatsapp.where(id: id).update_all(
@@ -218,6 +226,10 @@ class Channel::Whatsapp < ApplicationRecord
     # rubocop:enable Rails/SkipsModelValidations
 
     provider_config.merge!(payload).except!(*removed)
+    # update_all skips the callbacks that refresh the dashboard's cached inbox list, and the
+    # inbox payload carries evolution_go_calling_enabled, so the call button would otherwise
+    # lag a connect or disconnect until the next reload.
+    inbox&.update_account_cache if connection_flipped
   end
 
   def app_secret_pending?

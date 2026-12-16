@@ -6,7 +6,10 @@ import { useI18n } from 'vue-i18n';
 import Avatar from 'next/avatar/Avatar.vue';
 import SidebarProfileMenuStatus from './SidebarProfileMenuStatus.vue';
 import { FEATURE_FLAGS } from 'dashboard/featureFlags';
-import { isVoiceCallEnabled } from 'dashboard/helper/inbox';
+import {
+  isEvolutionGoCallingEnabled,
+  isVoiceCallEnabled,
+} from 'dashboard/helper/inbox';
 
 import {
   DropdownContainer,
@@ -38,7 +41,12 @@ const isFeatureEnabledonAccount = useMapGetter(
   'accounts/isFeatureEnabledonAccount'
 );
 
-const hasVoiceInbox = computed(() => inboxes.value.some(isVoiceCallEnabled));
+// Evolution GO inboxes ring agents too, so they get the take-calls switch.
+const hasVoiceInbox = computed(() =>
+  inboxes.value.some(
+    inbox => isVoiceCallEnabled(inbox) || isEvolutionGoCallingEnabled(inbox)
+  )
+);
 
 const showChatSupport = computed(() => {
   return (

@@ -1,5 +1,10 @@
 import { setActivePinia, createPinia } from 'pinia';
+import { cleanupEvolutionGoSession } from 'dashboard/composables/useEvolutionGoCallSession';
 import { useCallsStore } from '../calls';
+
+vi.mock('dashboard/composables/useEvolutionGoCallSession', () => ({
+  cleanupEvolutionGoSession: vi.fn(),
+}));
 
 describe('calls store', () => {
   beforeEach(() => {
@@ -24,6 +29,28 @@ describe('calls store', () => {
     store.addCall({ callSid: 'CA1', conversationId: 12 });
 
     expect(store.calls[0].status).toBeUndefined();
+  });
+
+  // The session still has the recording to upload when the ended status lands.
+  it('drops an ended Evolution GO call without tearing its session down', () => {
+    const store = useCallsStore();
+    store.addCall({ callSid: 'CALL1', provider: 'evolution_go' });
+    store.setCallActive('CALL1');
+
+    store.handleCallStatusChanged({ callSid: 'CALL1', status: 'completed' });
+
+    expect(store.calls).toEqual([]);
+    expect(cleanupEvolutionGoSession).not.toHaveBeenCalled();
+  });
+
+  it('tears an active Evolution GO call down through its own session', () => {
+    const store = useCallsStore();
+    store.addCall({ callSid: 'CALL1', provider: 'evolution_go' });
+    store.setCallActive('CALL1');
+
+    store.clearActiveCall();
+
+    expect(cleanupEvolutionGoSession).toHaveBeenCalled();
   });
 
   it('ignores a late ringing update on a connected call', () => {

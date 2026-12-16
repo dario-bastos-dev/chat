@@ -3,7 +3,8 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
   # - Global token (EVOLUTIONGO_API_TOKEN) for creating instances
   # - Instance token (stored in provider_config) for all other operations
 
-  SUBSCRIBED_EVENTS = %w[MESSAGE CONNECTION READ_RECEIPT].freeze
+  # CALL rings received calls in the dashboard and reports the end of every call (Enterprise).
+  SUBSCRIBED_EVENTS = %w[MESSAGE CONNECTION READ_RECEIPT CALL].freeze
   # Attachment types WhatsApp renders with a caption.
   CAPTIONABLE_TYPES = %w[image video file].freeze
   # WhatsApp renders up to three options as buttons; past that it has to be a list.
@@ -228,6 +229,7 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     else
       Rails.logger.error "[EVOLUTION_GO] Start connection failed: #{response.body}"
     end
+    response.success?
   end
 
   def delete_instance
@@ -1398,3 +1400,5 @@ class Whatsapp::Providers::EvolutionGoService < Whatsapp::Providers::BaseService
     EvolutionResponse.new(false, 500, e.message, {}, read_timeout: e.try(:wrapped_exception).is_a?(Net::ReadTimeout))
   end
 end
+
+Whatsapp::Providers::EvolutionGoService.prepend_mod_with('Whatsapp::Providers::EvolutionGoService')

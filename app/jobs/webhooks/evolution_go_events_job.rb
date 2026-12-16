@@ -25,6 +25,8 @@ class Webhooks::EvolutionGoEventsJob < MutexApplicationJob
       process_pair_success(channel)
     when 'CONNECTION'
       process_connection_event(channel)
+    when /\ACall/
+      process_call_event(channel)
     else
       # Warn, not debug: the connection event name is not documented anywhere, and this log
       # is how we find out what EvoGO actually sends when a number drops.
@@ -133,4 +135,9 @@ class Webhooks::EvolutionGoEventsJob < MutexApplicationJob
       params: @params.to_h
     ).perform
   end
+
+  # Calls in the dashboard are an Enterprise feature; without it the phone keeps them.
+  def process_call_event(_channel); end
 end
+
+Webhooks::EvolutionGoEventsJob.prepend_mod_with('Webhooks::EvolutionGoEventsJob')

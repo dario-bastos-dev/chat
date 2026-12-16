@@ -174,6 +174,25 @@ RSpec.describe 'Enterprise Inboxes API', type: :request do
         expect(response).to have_http_status(:ok)
         expect(channel.reload).to have_attributes(recording_enabled?: false, transcription_enabled?: false)
       end
+
+      # Evolution GO inboxes call without a calling switch, so recording is their only call setting.
+      it 'turns recording off on an Evolution GO inbox' do
+        create(:installation_config, name: 'EVOLUTIONGO_API_URL', value: 'https://evogo.test')
+        GlobalConfig.clear_cache
+        stub_request(:put, 'https://evogo.test/instance/instance-id/advanced-settings').to_return(status: 200, body: '{}')
+        channel = create(:channel_whatsapp, account: account, provider: 'evolution_go',
+                                            provider_config: { 'instance_token' => 'instance-token', 'instance_id' => 'instance-id' },
+                                            sync_templates: false, validate_provider_config: false,
+                                            provider_instance_callbacks: false)
+
+        post "/api/v1/accounts/#{account.id}/inboxes/#{channel.inbox.id}/set_call_recording",
+             headers: admin.create_new_auth_token,
+             params: { recording_enabled: false, transcription_enabled: false },
+             as: :json
+
+        expect(response).to have_http_status(:ok)
+        expect(channel.reload.recording_enabled?).to be false
+      end
     end
 
     context 'when the inbox has no calling' do

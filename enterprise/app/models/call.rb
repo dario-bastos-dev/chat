@@ -48,7 +48,7 @@ class Call < ApplicationRecord
 
   DEFAULT_STUN_URL = 'stun:stun.l.google.com:19302'.freeze
 
-  enum :provider, { twilio: 0, whatsapp: 1 }
+  enum :provider, { twilio: 0, whatsapp: 1, evolution_go: 2 }
   enum :direction, { incoming: 0, outgoing: 1 }
 
   belongs_to :account
@@ -83,7 +83,7 @@ class Call < ApplicationRecord
 
   # Providers can report a caller hangup during ringing as completed or failed.
   def missed?
-    return false unless incoming?
+    return false if !incoming? || end_reason == Voice::EvolutionGoCallService::ACCEPTED_ELSEWHERE
 
     status == 'no_answer' || (%w[completed failed].include?(status) && !answered_by_agent?)
   end

@@ -1924,6 +1924,12 @@
       "TIKTOK": "TikTok",
       "VOICE": "Voz"
     },
+    "EVOLUTION_GO_CALLS": {
+      "INBOUND": {
+        "LABEL": "Receber ligações no painel",
+        "DESCRIPTION": "As ligações para este WhatsApp tocam para o responsável pela conversa, ou para os atendentes da caixa de entrada que estão online e recebendo ligações, que atendem pelo navegador. Quando desativado, as ligações tocam só no celular, como antes. Ligações de grupo sempre tocam só no celular."
+      }
+    },
     "VOICE_CONFIGURATION": {
       "ENABLE_VOICE": {
         "LABEL": "Habilitar Chamada de Voz",

@@ -34,6 +34,7 @@
       "PICKED_BY": "Atendida por",
       "DIALED_BY": "Iniciada por",
       "ANSWERED": "Atendida",
+      "ANSWERED_ON_PHONE": "Atendida pelo celular",
       "RINGING": "Chamando",
       "IN_PROGRESS": "Em andamento",
       "NO_AGENT": "Nenhum atendente atendeu esta chamada",

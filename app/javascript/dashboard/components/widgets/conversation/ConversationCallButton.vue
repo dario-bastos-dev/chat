@@ -4,8 +4,14 @@ import { useStore } from 'dashboard/composables/store';
 import { useI18n } from 'vue-i18n';
 import {
   getVoiceCallProvider,
+  isEvolutionGoCallingEnabled,
   VOICE_CALL_PROVIDERS,
 } from 'dashboard/helper/inbox';
+import { isWhatsappGroupConversation } from 'dashboard/helper/conversationHelper';
+import {
+  evolutionGoCallErrorMessage,
+  useEvolutionGoCallSession,
+} from 'dashboard/composables/useEvolutionGoCallSession';
 import {
   VOICE_CALL_DIRECTION,
   VOICE_CALL_OUTBOUND_INIT_STATUS,
@@ -34,39 +40,68 @@ const { t } = useI18n();
 const store = useStore();
 const callsStore = useCallsStore();
 const whatsappCallSession = useWhatsappCallSession();
+const evolutionGoCallSession = useEvolutionGoCallSession();
 const contactsUiFlags = useMapGetter('contacts/getUIFlags');
 const { isCloudFeatureEnabled } = useAccount();
 
-const voiceCallProvider = computed(() => getVoiceCallProvider(props.inbox));
+// Evolution GO calls need only a connected inbox, not the premium voice feature,
+// and EvoGO calls one person, so group conversations get no button.
+const isEvolutionGoCallInbox = computed(
+  () =>
+    isEvolutionGoCallingEnabled(props.inbox) &&
+    !isWhatsappGroupConversation(props.chat)
+);
+const voiceCallProvider = computed(() =>
+  isEvolutionGoCallInbox.value
+    ? VOICE_CALL_PROVIDERS.EVOLUTION_GO
+    : getVoiceCallProvider(props.inbox)
+);
 const isVoiceCallInbox = computed(
   () =>
-    voiceCallProvider.value !== null &&
-    isCloudFeatureEnabled(FEATURE_FLAGS.CHANNEL_VOICE)
+    isEvolutionGoCallInbox.value ||
+    (voiceCallProvider.value !== null &&
+      isCloudFeatureEnabled(FEATURE_FLAGS.CHANNEL_VOICE))
 );
 const isAnonymousCaller = computed(() => !!props.chat.anonymous_caller);
 const isWhatsappVoiceInbox = computed(
   () => voiceCallProvider.value === VOICE_CALL_PROVIDERS.WHATSAPP
 );
 
-const isCallButtonDisabled = computed(() => {
-  if (callsStore.hasActiveCall || callsStore.hasIncomingCall) return true;
-  if (isWhatsappVoiceInbox.value) {
-    return whatsappCallSession.isInitiating.value;
+const isInitiating = computed(() => {
+  if (isEvolutionGoCallInbox.value) {
+    return evolutionGoCallSession.isInitiating.value;
   }
-  return contactsUiFlags.value?.isInitiatingCall || false;
+  if (isWhatsappVoiceInbox.value) return whatsappCallSession.isInitiating.value;
+  return !!contactsUiFlags.value?.isInitiatingCall;
 });
 
-const isCallButtonLoading = computed(() =>
-  isWhatsappVoiceInbox.value
-    ? whatsappCallSession.isInitiating.value
-    : !!contactsUiFlags.value?.isInitiatingCall
+const isCallButtonDisabled = computed(
+  () =>
+    callsStore.hasActiveCall || callsStore.hasIncomingCall || isInitiating.value
 );
 
 const callButtonTooltip = computed(() =>
-  isWhatsappVoiceInbox.value
+  isWhatsappVoiceInbox.value || isEvolutionGoCallInbox.value
     ? t('CONVERSATION.HEADER.WHATSAPP_CALL')
     : t('CONVERSATION.HEADER.VOICE_CALL')
 );
+
+const startEvolutionGoCall = async () => {
+  try {
+    await evolutionGoCallSession.initiateOutboundCall({
+      conversationId: props.chat.id,
+      inboxId: props.inbox?.id,
+    });
+  } catch (error) {
+    useAlert(
+      evolutionGoCallErrorMessage(
+        error,
+        t,
+        t('CONVERSATION.HEADER.WHATSAPP_CALL_FAILED')
+      )
+    );
+  }
+};
 
 const startWhatsappCall = async () => {
   if (whatsappCallSession.isInitiating.value) return;
@@ -130,6 +165,7 @@ const startTwilioCall = async () => {
 };
 
 const startCall = () => {
+  if (isEvolutionGoCallInbox.value) return startEvolutionGoCall();
   if (isWhatsappVoiceInbox.value) return startWhatsappCall();
   return startTwilioCall();
 };
@@ -143,7 +179,7 @@ const startCall = () => {
     ghost
     slate
     icon="i-lucide-phone"
-    :is-loading="isCallButtonLoading"
+    :is-loading="isInitiating"
     :disabled="isCallButtonDisabled"
     @click="startCall"
   />

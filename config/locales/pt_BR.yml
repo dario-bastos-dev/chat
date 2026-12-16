@@ -201,6 +201,19 @@ pt_BR:
         instance_not_configured: 'A instância do Evolution GO desta caixa de entrada não está configurada. Reconecte a caixa de entrada e tente novamente.'
         missing_number: 'O contato não tem um número de WhatsApp.'
         invalid_number: 'Número de WhatsApp inválido: %{number}. Use apenas dígitos, com DDI e DDD.'
+        calls:
+          not_connected: 'O WhatsApp desta caixa de entrada não está conectado. Conecte-o para fazer ligações.'
+          group_not_supported: 'Só é possível ligar para uma pessoa, não para um grupo.'
+          invalid_end_reason: 'Motivo de encerramento da ligação desconhecido.'
+          invalid_number: 'O Evolution GO não aceitou o número deste contato.'
+          not_on_whatsapp: 'Este contato não está no WhatsApp.'
+          too_many_invalid_numbers: 'Muitas ligações para números inválidos em pouco tempo. Aguarde alguns minutos e tente novamente.'
+          voip_disabled: 'As ligações estão desligadas no servidor do Evolution GO (CALL_VOIP_ENABLED).'
+          dial_failed: 'O Evolution GO não conseguiu fazer a ligação. Tente novamente em instantes.'
+          not_incoming: 'Só é possível atender ou recusar uma ligação recebida.'
+          not_claimed: 'A ligação precisa ser assumida antes de ser atendida.'
+          answer_failed: 'O Evolution GO não conseguiu atender a ligação. Quem ligou pode ter desligado.'
+          reject_failed: 'O Evolution GO não conseguiu recusar a ligação. Tente novamente.'
         send_timeout: 'O Evolution GO não confirmou o envio a tempo. A mensagem ainda pode ser entregue em alguns minutos: confira no WhatsApp antes de reenviar.'
         groups:
           groups_unsupported: 'Os grupos do WhatsApp só estão disponíveis em caixas de entrada Evolution GO.'
@@ -410,6 +423,7 @@ pt_BR:
       voice_call:
         twilio: 'Chamada de Voz'
         whatsapp: 'Chamada do WhatsApp'
+        evolution_go: 'Chamada do WhatsApp'
       delivery_status:
         error_code: 'Código de erro: %{error_code}'
     activity:

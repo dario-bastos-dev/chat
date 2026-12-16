@@ -10,11 +10,15 @@ import {
   sendWhatsappDigits,
   setWhatsappCallMuted,
 } from 'dashboard/composables/useWhatsappCallSession';
+import { setEvolutionGoCallMuted } from 'dashboard/composables/useEvolutionGoCallSession';
 import TwilioVoiceClient, {
   isTwilioCallConnected,
 } from 'dashboard/api/channel/voice/twilioVoiceClient';
 import { frontendURL, conversationUrl } from 'dashboard/helper/URLHelper';
-import { VOICE_CALL_PROVIDERS } from 'dashboard/helper/inbox';
+import {
+  VOICE_CALL_PROVIDERS,
+  isWhatsappVoiceProvider,
+} from 'dashboard/helper/inbox';
 import {
   VOICE_CALL_DIRECTION,
   VOICE_CALL_STATUS,
@@ -45,11 +49,18 @@ const {
   formattedCallDuration,
 } = useCallSession();
 
-// Mute routes by provider: WhatsApp toggles the local mic track, Twilio also plays
-// hold music to the caller while the agent keeps hearing them. Both surface the same button.
+// Mute routes by provider: WhatsApp (Cloud and Evolution GO) toggles the local mic
+// track, Twilio also plays hold music to the caller while the agent keeps hearing
+// them. Both surface the same button.
 const isWhatsappMuted = ref(false);
 const isWhatsappActive = computed(
   () => activeCall.value?.provider === VOICE_CALL_PROVIDERS.WHATSAPP
+);
+const isEvolutionGoActive = computed(
+  () => activeCall.value?.provider === VOICE_CALL_PROVIDERS.EVOLUTION_GO
+);
+const isLocalMicMute = computed(
+  () => isWhatsappActive.value || isEvolutionGoActive.value
 );
 const showKeypad = computed(() => {
   if (activeCall.value?.provider === VOICE_CALL_PROVIDERS.TWILIO) {
@@ -78,7 +89,7 @@ const handleSendDigit = digit => {
 };
 
 const isMuted = computed(() =>
-  isWhatsappActive.value ? isWhatsappMuted.value : !!activeCall.value?.onHold
+  isLocalMicMute.value ? isWhatsappMuted.value : !!activeCall.value?.onHold
 );
 
 // One hold or resume at a time, so a stale request can't land after a newer one
@@ -125,12 +136,16 @@ const stackedCardState = call =>
     : VOICE_CALL_DIRECTION.INCOMING;
 
 const toggleMute = () => {
-  if (!isWhatsappActive.value) {
+  if (!isLocalMicMute.value) {
     toggleTwilioHold();
     return;
   }
   isWhatsappMuted.value = !isWhatsappMuted.value;
-  setWhatsappCallMuted(isWhatsappMuted.value);
+  if (isEvolutionGoActive.value) {
+    setEvolutionGoCallMuted(isWhatsappMuted.value);
+  } else {
+    setWhatsappCallMuted(isWhatsappMuted.value);
+  }
 };
 
 watch(hasActiveCall, active => {
@@ -243,15 +258,15 @@ const handleJoinCall = async call => {
   }
 };
 
-// Auto-join outbound calls when window is visible. WhatsApp outbound has no
-// separate join step (the offer was sent at initiate time and the answer is
-// applied directly by the cable handler), so this only covers Twilio.
+// Auto-join outbound calls when window is visible. WhatsApp outbound (Cloud and
+// Evolution GO) has no separate join step (the media is set up at initiate
+// time), so this only covers Twilio.
 watch(
   () => incomingCalls.value[0],
   call => {
     if (
       call?.callDirection === VOICE_CALL_DIRECTION.OUTBOUND &&
-      call?.provider !== VOICE_CALL_PROVIDERS.WHATSAPP &&
+      !isWhatsappVoiceProvider(call?.provider) &&
       !hasActiveCall.value &&
       WindowVisibilityHelper.isWindowVisible()
     ) {
