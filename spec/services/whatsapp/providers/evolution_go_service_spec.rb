@@ -300,6 +300,37 @@ describe Whatsapp::Providers::EvolutionGoService do
 
       expect(message.reload.source_id).to be_nil
     end
+
+    # The contact may answer by lid alone, and that reply never names the phone.
+    it 'looks up the lid of the phone it wrote to' do
+      stub_send('send/text')
+
+      expect { service.send_message('5511988887777', message) }
+        .to have_enqueued_job(Whatsapp::EvolutionGoLidLookupJob)
+        .with(channel.inbox, conversation.contact, '5511988887777@s.whatsapp.net')
+    end
+
+    it 'does not look up a lid when nothing was sent' do
+      stub_send('send/text', status: 500)
+
+      expect { service.send_message('5511988887777', message) }.not_to have_enqueued_job(Whatsapp::EvolutionGoLidLookupJob)
+    end
+
+    it 'addresses the lid source_id of a contact merged into its phone contact as a lid' do
+      stub_send('send/text')
+      contact = create(:contact, account: channel.account, identifier: '5511988887777@s.whatsapp.net',
+                                 phone_number: '+5511988887777')
+      create(:contact_inbox, contact: contact, inbox: channel.inbox, source_id: '85826969051362')
+      Channel::WhatsappLidMapping.create!(lid: '85826969051362', phone_number: '5511988887777',
+                                          account: channel.account, inbox: channel.inbox, contact: contact)
+
+      service.send_message('85826969051362', message)
+
+      expect(WebMock).to(
+        have_requested(:post, 'https://evogo.test/send/text')
+          .with { |req| JSON.parse(req.body)['number'] == '85826969051362@lid' }
+      )
+    end
   end
 
   describe '#send_message with attachments' do
