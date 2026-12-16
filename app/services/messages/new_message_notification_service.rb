@@ -12,15 +12,16 @@ class Messages::NewMessageNotificationService
 
   delegate :conversation, :account, to: :message
 
-  # An external echo has no sender. It is the team's own message, so the assignee is not alerted about it.
-  def sender
+  # Whoever wrote the message is not alerted about it. An external echo has no sender, but it is the
+  # team's own message, so it is taken as the assignee's.
+  def author_to_skip
     message.external_echo? ? conversation.assignee : message.sender
   end
 
   def notify_conversation_assignee
     return if conversation.assignee.blank?
     return if already_notified?(conversation.assignee)
-    return if conversation.assignee == sender
+    return if conversation.assignee == author_to_skip
 
     NotificationBuilder.new(
       notification_type: 'assigned_conversation_new_message',
@@ -33,7 +34,7 @@ class Messages::NewMessageNotificationService
 
   def notify_participating_users
     participating_users = conversation.conversation_participants.map(&:user)
-    participating_users -= [sender] if sender.is_a?(User)
+    participating_users -= [author_to_skip] if author_to_skip.is_a?(User)
 
     participating_users.uniq.each do |participant|
       next if already_notified?(participant)

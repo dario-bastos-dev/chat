@@ -31,7 +31,7 @@ class ConversationDrop < BaseDrop
   private
 
   def message_sender_name(message)
-    return message.inbox.name if message.external_echo?
+    return @obj.inbox.name if message.external_echo?
 
     sender = message.sender
     return 'Bot' if sender.blank?
